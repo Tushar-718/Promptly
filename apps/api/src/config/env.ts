@@ -10,6 +10,7 @@ const envSchema = z.object({
     .regex(/^\d+[smhd]$/)
     .default("15m"),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).default(7),
+  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
 });
 
 const result = envSchema.safeParse(process.env);
