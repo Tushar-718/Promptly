@@ -8,6 +8,7 @@
     "db:migrate": "node --env-file=../../.env node_modules/drizzle-kit/bin.cjs migrate"
   },
   "dependencies": {
+    "@google/genai": "^3.6.1",
     "@promptly/shared": "workspace:*",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",

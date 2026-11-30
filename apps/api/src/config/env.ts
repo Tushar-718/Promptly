@@ -11,6 +11,8 @@ const envSchema = z.object({
     .default("15m"),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).default(7),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  GEMINI_API_KEY: z.string().min(1),
+  LLM_MODEL: z.string().min(1),
 });
 
 const result = envSchema.safeParse(process.env);
