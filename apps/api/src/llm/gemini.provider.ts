@@ -20,7 +20,6 @@ export const geminiProvider: LLMProvider = {
 
       config: {
         systemInstruction: request.system,
-        temperature: request.temperature,
         maxOutputTokens: request.maxOutputTokens,
         abortSignal: AbortSignal.timeout(60_000),
       },

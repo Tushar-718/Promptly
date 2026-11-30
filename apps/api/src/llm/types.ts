@@ -6,7 +6,6 @@ export type LLMMessage = {
 export type GenerateRequest = {
   system: string;
   messages: LLMMessage[];
-  temperature?: number;
   maxOutputTokens?: number;
 };
 

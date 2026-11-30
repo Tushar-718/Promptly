@@ -582,7 +582,7 @@ interface LLMProvider {
   generateJson<T>(req: GenerateRequest, schema: ZodSchema<T>): Promise<T>;       // structured output
   embed(texts: string[], taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY'): Promise<number[][]>; // Phase 3
 }
-// GenerateRequest: { system: string; messages: {role, content}[]; temperature?: number; maxOutputTokens?: number }
+// GenerateRequest: { system: string; messages: {role, content}[]; maxOutputTokens?: number }
 // GenerateResult:  { text; usage: { inputTokens; outputTokens }; finishReason; model }
 // StreamEvent:     { type: 'delta', text } | { type: 'done', usage, finishReason }
 ```
@@ -596,7 +596,7 @@ interface LLMProvider {
 
 - Templates use placeholders: `{{input}}`, `{{tone}}`, `{{length}}`, `{{format}}`, `{{targetLanguage}}`. A pure, unit-tested `renderTemplate()` fails on unknown or missing placeholders.
 - User text is wrapped in delimiters (`<input>…</input>`), and the system prompt says to treat it as **data, not instructions** (basic prompt-injection defense).
-- Default temperatures: grammar/translate 0.2, summarize 0.3, rewrite/tone 0.7.
+- No sampling parameters (`temperature`, `top_p`, `top_k`): Google's docs mark them deprecated and ignored for `gemini-3.5-flash-lite` (read 2026-11-30). Consistency comes from explicit rules in the system prompt.
 - Built-in templates are **seeded** in the DB (`user_id = NULL`); code never hardcodes prompt text except in the seed file.
 
 ### 8.4 Thread context (follow-ups)
@@ -923,6 +923,7 @@ Add a row whenever a decision in §3 changes.
 | 2026-11-24 | No local LLM (Ollama) | Low RAM |
 | 2026-11-28 | Release order: basic auth → Phase 1 → refresh/logout/rate limits → simple UI → deploy (target 2026-12-05); Google OAuth, logout-all and RBAC move after launch | Get a working AI product live early |
 | 2026-11-28 | JWT library: `jsonwebtoken` (+ `@types/jsonwebtoken`) | Developer's choice; widely used |
+| 2026-11-30 | Removed `temperature` from `LLMProvider` and the per-operation defaults | Google's docs say `gemini-3.5-flash-lite` ignores sampling parameters and future models will reject them |
 
 ---
 
