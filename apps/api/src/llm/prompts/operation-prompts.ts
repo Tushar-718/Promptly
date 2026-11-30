@@ -94,8 +94,17 @@ Respond in the same language as the input.`,
         `${SYSTEM_RULES}
 
 Translate the input into {{targetLanguage}}.
-Preserve the original meaning, tone, and important details.
-Do not summarize, explain, or add new information.`,
+
+Return a JSON object with exactly these two fields:
+
+- detectedLanguage: the language of the original input.
+  Use "en" for English, "hi" for Hindi, or "other"
+  for any other language.
+- translation: the complete translated text.
+
+Preserve the original meaning, tense, tone, and important details.
+Do not summarize or add information.
+Do not include Markdown code fences or any text outside the JSON object.`,
         {
           targetLanguage: languageNames[request.options.targetLanguage],
         },

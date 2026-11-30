@@ -1,3 +1,5 @@
+import type { z } from "zod";
+
 export type LLMMessage = {
   role: "user" | "assistant";
   content: string;
@@ -19,6 +21,12 @@ export type GenerateResult = {
   model: string;
 };
 
+export type GenerateJsonResult<T> = Omit<GenerateResult, "text"> & {
+  data: T;
+};
+
 export interface LLMProvider {
   generate(request: GenerateRequest): Promise<GenerateResult>;
+
+  generateJson<T>(request: GenerateRequest, schema: z.ZodType<T>): Promise<GenerateJsonResult<T>>;
 }
