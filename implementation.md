@@ -839,13 +839,13 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 ### Phase 1 — AI Text Assistant (stateless)
 **Learn:** LLM API call shape, system prompts, temperature, tokens, structured output, LLM error handling.
 - [ ] `LLMProvider` interface + Gemini implementation (`generate`, `generateJson`)
-- [ ] Prompt builder per operation (summarize, rewrite, change_tone, translate, fix_grammar)
+- [x] Prompt builder per operation (summarize, rewrite, change_tone, translate, fix_grammar)
 - [ ] Translate via structured output `{ detectedLanguage, translation }` validated with Zod
-- [ ] `POST /generate` + Zod validation + 10k char limit
+- [x] `POST /generate` + Zod validation + 10k char limit
 - [ ] AI rate limiting 20/hour/user
 - [ ] Retries/backoff on 429/503 + friendly errors
 - [ ] UI: text area + char counter, operation selector, option dropdowns (tone/length/format/language), result panel, loading + error states
-- [ ] Log token usage from responses (console/pino for now)
+- [x] Log token usage from responses (console/pino for now)
 
 ### Phase 2 — Product features
 **Learn:** SSE streaming, conversation context, prompt templating, versioning, caching, cost tracking.
