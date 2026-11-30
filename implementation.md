@@ -579,11 +579,12 @@ All IDs are `uuid` (default `gen_random_uuid()`). All tables have `created_at ti
 interface LLMProvider {
   generate(req: GenerateRequest): Promise<GenerateResult>;            // Phase 1
   stream(req: GenerateRequest, signal: AbortSignal): AsyncIterable<StreamEvent>; // Phase 2
-  generateJson<T>(req: GenerateRequest, schema: ZodSchema<T>): Promise<T>;       // structured output
+  generateJson<T>(req: GenerateRequest, schema: ZodSchema<T>): Promise<GenerateJsonResult<T>>; // structured output
   embed(texts: string[], taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY'): Promise<number[][]>; // Phase 3
 }
-// GenerateRequest: { system: string; messages: {role, content}[]; temperature?: number; maxOutputTokens?: number }
+// GenerateRequest: { system: string; messages: {role, content}[]; maxOutputTokens?: number }
 // GenerateResult:  { text; usage: { inputTokens; outputTokens }; finishReason; model }
+// GenerateJsonResult<T>: { data: T; usage; finishReason; model }
 // StreamEvent:     { type: 'delta', text } | { type: 'done', usage, finishReason }
 ```
 
@@ -596,7 +597,7 @@ interface LLMProvider {
 
 - Templates use placeholders: `{{input}}`, `{{tone}}`, `{{length}}`, `{{format}}`, `{{targetLanguage}}`. A pure, unit-tested `renderTemplate()` fails on unknown or missing placeholders.
 - User text is wrapped in delimiters (`<input>…</input>`), and the system prompt says to treat it as **data, not instructions** (basic prompt-injection defense).
-- Default temperatures: grammar/translate 0.2, summarize 0.3, rewrite/tone 0.7.
+- No sampling parameters (`temperature`, `top_p`, `top_k`): Google's docs mark them deprecated and ignored for `gemini-3.5-flash-lite` (read 2026-11-30). Consistency comes from explicit rules in the system prompt.
 - Built-in templates are **seeded** in the DB (`user_id = NULL`); code never hardcodes prompt text except in the seed file.
 
 ### 8.4 Thread context (follow-ups)
@@ -700,7 +701,7 @@ All request bodies are validated with Zod schemas from `packages/shared`.
 | GET | `/auth/google/callback` | |
 
 ### Phase 1 (stateless, removed or kept as internal in Phase 2)
-| POST | `/generate` | `{ operation, options, input }` → `{ output, usage }` (JSON) |
+| POST | `/generate` | `{ operation, options, input }` → `{ output, usage }` (JSON); `translate` also returns `detectedLanguage` (`en` / `hi` / `other`) |
 
 ### Templates
 | GET | `/templates` | defaults + mine |
@@ -838,14 +839,14 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 
 ### Phase 1 — AI Text Assistant (stateless)
 **Learn:** LLM API call shape, system prompts, temperature, tokens, structured output, LLM error handling.
-- [ ] `LLMProvider` interface + Gemini implementation (`generate`, `generateJson`)
-- [ ] Prompt builder per operation (summarize, rewrite, change_tone, translate, fix_grammar)
-- [ ] Translate via structured output `{ detectedLanguage, translation }` validated with Zod
-- [ ] `POST /generate` + Zod validation + 10k char limit
+- [x] `LLMProvider` interface + Gemini implementation (`generate`, `generateJson`)
+- [x] Prompt builder per operation (summarize, rewrite, change_tone, translate, fix_grammar)
+- [x] Translate via structured output `{ detectedLanguage, translation }` validated with Zod
+- [x] `POST /generate` + Zod validation + 10k char limit
 - [ ] AI rate limiting 20/hour/user
 - [ ] Retries/backoff on 429/503 + friendly errors
 - [ ] UI: text area + char counter, operation selector, option dropdowns (tone/length/format/language), result panel, loading + error states
-- [ ] Log token usage from responses (console/pino for now)
+- [x] Log token usage from responses (console/pino for now)
 
 ### Phase 2 — Product features
 **Learn:** SSE streaming, conversation context, prompt templating, versioning, caching, cost tracking.
@@ -923,6 +924,8 @@ Add a row whenever a decision in §3 changes.
 | 2026-11-24 | No local LLM (Ollama) | Low RAM |
 | 2026-11-28 | Release order: basic auth → Phase 1 → refresh/logout/rate limits → simple UI → deploy (target 2026-12-05); Google OAuth, logout-all and RBAC move after launch | Get a working AI product live early |
 | 2026-11-28 | JWT library: `jsonwebtoken` (+ `@types/jsonwebtoken`) | Developer's choice; widely used |
+| 2026-11-30 | `generateJson` returns `{ data, usage, finishReason, model }` instead of only the data | Token usage must be returned and logged for structured calls too |
+| 2026-11-30 | Removed `temperature` from `LLMProvider` and the per-operation defaults | Google's docs say `gemini-3.5-flash-lite` ignores sampling parameters and future models will reject them |
 
 ---
 
