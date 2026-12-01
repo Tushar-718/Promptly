@@ -303,7 +303,6 @@ apps/api/
 │  │  ├─ types.ts                   [P1] LLMProvider interface + request/result types
 │  │  ├─ gemini.provider.ts         [P1] the ONLY file importing @google/genai
 │  │  ├─ index.ts                   [P1] exports the active provider
-│  │  ├─ retry.ts                   [P1] backoff for 429/503
 │  │  └─ prompts/
 │  │     ├─ render-template.ts      [P1] {{placeholders}} (unit tested)
 │  │     ├─ operation-prompts.ts    [P1] Phase 1 built-in prompts (moved to seed in P2)
@@ -589,7 +588,8 @@ interface LLMProvider {
 ```
 
 - Only `llm/gemini.provider.ts` imports `@google/genai`. Nothing else knows which vendor is used.
-- **Retries:** exponential backoff on 429 / 503 (max 3 attempts), never on 400.
+- **Retries:** exponential backoff on 429 / 503 (max 3 attempts), never on 400. Done by the SDK's `httpOptions.retryOptions` (off unless set).
+- **Errors:** Google 429 → `LLM_RATE_LIMITED`; 5xx, timeout or network failure → `LLM_UNAVAILABLE`; other statuses → `INTERNAL_ERROR`. Google's error message is never logged. A `MAX_TOKENS` finish reason is an error, not a result.
 - **Timeouts:** abort non-streaming calls after 60 s.
 - **Client disconnect:** abort the stream (`AbortController`) and save the partial version with status `aborted`.
 
@@ -693,8 +693,8 @@ All request bodies are validated with Zod schemas from `packages/shared`.
 |---|---|---|
 | POST | `/auth/register` | `{ email, password, name }` |
 | POST | `/auth/login` | `{ email, password }` |
-| POST | `/auth/refresh` | uses the refresh cookie |
-| POST | `/auth/logout` | |
+| POST | `/auth/refresh` | uses the refresh cookie; `204`, sets new cookies |
+| POST | `/auth/logout` | `204`, clears cookies; succeeds even if already logged out |
 | POST | `/auth/logout-all` | |
 | GET | `/auth/me` | current user |
 | GET | `/auth/google` | redirect to Google |
@@ -828,7 +828,7 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 - [ ] `docker-compose.yml` (postgres+pgvector, redis, api, worker)
 - [ ] Express skeleton: env validation, pino + request ID, error handler, `/health`
 - [x] Drizzle setup, `users`, `oauth_accounts`, `refresh_tokens` migrations
-- [ ] Register / login / me / logout
+- [x] Register / login / me / logout
 - [ ] Refresh rotation + reuse detection + logout-all
 - [ ] Google OAuth + account linking
 - [ ] Roles + `requireRole` + seed admin
@@ -844,7 +844,7 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 - [x] Translate via structured output `{ detectedLanguage, translation }` validated with Zod
 - [x] `POST /generate` + Zod validation + 10k char limit
 - [ ] AI rate limiting 20/hour/user
-- [ ] Retries/backoff on 429/503 + friendly errors
+- [x] Retries/backoff on 429/503 + friendly errors
 - [ ] UI: text area + char counter, operation selector, option dropdowns (tone/length/format/language), result panel, loading + error states
 - [x] Log token usage from responses (console/pino for now)
 
@@ -925,6 +925,7 @@ Add a row whenever a decision in §3 changes.
 | 2026-11-28 | Release order: basic auth → Phase 1 → refresh/logout/rate limits → simple UI → deploy (target 2026-12-05); Google OAuth, logout-all and RBAC move after launch | Get a working AI product live early |
 | 2026-11-28 | JWT library: `jsonwebtoken` (+ `@types/jsonwebtoken`) | Developer's choice; widely used |
 | 2026-11-30 | `generateJson` returns `{ data, usage, finishReason, model }` instead of only the data | Token usage must be returned and logged for structured calls too |
+| 2026-12-01 | Use the SDK's built-in retries; no custom `llm/retry.ts` | Same behaviour (backoff, jitter, attempt limit) with less code to maintain |
 | 2026-11-30 | Removed `temperature` from `LLMProvider` and the per-operation defaults | Google's docs say `gemini-3.5-flash-lite` ignores sampling parameters and future models will reject them |
 
 ---
