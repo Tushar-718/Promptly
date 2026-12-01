@@ -7,7 +7,7 @@ import { generateRefreshToken, signAccessToken } from "../../lib/tokens.js";
 import { randomUUID } from "crypto";
 import { env } from "../../config/env.js";
 import { refreshTokens } from "../../db/schema/auth.js";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 // Generate this only once when the module loads.
 const dummyHashPromise = hashPassword("dummy-password");
@@ -101,4 +101,13 @@ export async function login(input: LoginInput, meta: { userAgent?: string; ip?: 
     accessToken,
     refreshToken,
   };
+}
+
+export async function logout(refreshToken: string) {
+  const tokenHash = hashToken(refreshToken);
+
+  await db
+    .update(refreshTokens)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(refreshTokens.tokenHash, tokenHash), isNull(refreshTokens.revokedAt)));
 }

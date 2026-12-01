@@ -1,9 +1,10 @@
 import type { Request, Response } from "express";
-import { register } from "./auth.service.js";
+import { logout, register } from "./auth.service.js";
 import { login } from "./auth.service.js";
-import { setAuthCookies } from "../../lib/cookies.js";
+import { clearAuthCookies, setAuthCookies } from "../../lib/cookies.js";
 import { AppError } from "../../lib/errors.js";
 import { getUserById } from "../users/users.service.js";
+import { refreshSession } from "./refresh.service.js";
 
 export async function registerController(req: Request, res: Response) {
   const user = await register(req.body);
@@ -32,4 +33,33 @@ export async function meController(req: Request, res: Response) {
   const user = await getUserById(req.user.id);
 
   return res.status(200).json({ user });
+}
+
+export async function refreshController(req: Request, res: Response) {
+  const refreshToken = req.cookies?.refresh_token;
+
+  if (!refreshToken) {
+    throw new AppError(401, "UNAUTHENTICATED", "Invalid refresh token");
+  }
+
+  const result = await refreshSession(refreshToken, {
+    userAgent: req.get("user-agent"),
+    ip: req.ip,
+  });
+
+  setAuthCookies(res, result.accessToken, result.refreshToken);
+
+  return res.status(204).end();
+}
+
+export async function logoutController(req: Request, res: Response) {
+  const refreshToken = req.cookies?.refresh_token;
+
+  if (refreshToken) {
+    await logout(refreshToken);
+  }
+
+  clearAuthCookies(res);
+
+  return res.status(204).end();
 }

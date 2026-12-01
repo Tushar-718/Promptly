@@ -693,8 +693,8 @@ All request bodies are validated with Zod schemas from `packages/shared`.
 |---|---|---|
 | POST | `/auth/register` | `{ email, password, name }` |
 | POST | `/auth/login` | `{ email, password }` |
-| POST | `/auth/refresh` | uses the refresh cookie |
-| POST | `/auth/logout` | |
+| POST | `/auth/refresh` | uses the refresh cookie; `204`, sets new cookies |
+| POST | `/auth/logout` | `204`, clears cookies; succeeds even if already logged out |
 | POST | `/auth/logout-all` | |
 | GET | `/auth/me` | current user |
 | GET | `/auth/google` | redirect to Google |
@@ -828,7 +828,7 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 - [ ] `docker-compose.yml` (postgres+pgvector, redis, api, worker)
 - [ ] Express skeleton: env validation, pino + request ID, error handler, `/health`
 - [x] Drizzle setup, `users`, `oauth_accounts`, `refresh_tokens` migrations
-- [ ] Register / login / me / logout
+- [x] Register / login / me / logout
 - [ ] Refresh rotation + reuse detection + logout-all
 - [ ] Google OAuth + account linking
 - [ ] Roles + `requireRole` + seed admin

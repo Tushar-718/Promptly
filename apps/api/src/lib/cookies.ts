@@ -27,3 +27,15 @@ export function setAuthCookies(res: Response, accessToken: string, refreshToken:
     maxAge: env.REFRESH_TOKEN_TTL_DAYS * UNIT_MS.d!,
   });
 }
+
+export function clearAuthCookies(res: Response) {
+  res.clearCookie("access_token", {
+    ...baseOptions,
+    path: "/",
+  });
+
+  res.clearCookie("refresh_token", {
+    ...baseOptions,
+    path: "/api/v1/auth",
+  });
+}
