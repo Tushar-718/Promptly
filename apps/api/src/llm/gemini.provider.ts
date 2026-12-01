@@ -80,11 +80,6 @@ async function generateContent(request: GenerateRequest, schema?: z.ZodType): Pr
 
   const finishReason = String(response.candidates?.[0]?.finishReason ?? "UNKNOWN");
 
-  // Check truncation before checking empty text.
-  if (finishReason === "MAX_TOKENS") {
-    throw new Error("AI response exceeded the output token limit");
-  }
-
   const text = response.text;
 
   if (!text) {
