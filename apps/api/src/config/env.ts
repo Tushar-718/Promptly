@@ -13,6 +13,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   GEMINI_API_KEY: z.string().min(1),
   LLM_MODEL: z.string().min(1),
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
 });
 
 const result = envSchema.safeParse(process.env);

@@ -6,7 +6,8 @@ export type ErrorCode =
   | "CONFLICT"
   | "UNAUTHENTICATED"
   | "LLM_RATE_LIMITED"
-  | "LLM_UNAVAILABLE";
+  | "LLM_UNAVAILABLE"
+  | "RATE_LIMITED";
 
 export class AppError extends Error {
   readonly statusCode: number;
