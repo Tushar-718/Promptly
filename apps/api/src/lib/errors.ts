@@ -4,7 +4,9 @@ export type ErrorCode =
   | "INPUT_TOO_LONG"
   | "INTERNAL_ERROR"
   | "CONFLICT"
-  | "UNAUTHENTICATED";
+  | "UNAUTHENTICATED"
+  | "LLM_RATE_LIMITED"
+  | "LLM_UNAVAILABLE";
 
 export class AppError extends Error {
   readonly statusCode: number;

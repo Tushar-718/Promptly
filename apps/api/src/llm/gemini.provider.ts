@@ -1,4 +1,6 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ApiError } from "@google/genai";
+import { AppError } from "../lib/errors.js";
+import { logger } from "../lib/logger.js";
 import { z } from "zod";
 
 import { env } from "../config/env.js";
@@ -6,26 +8,82 @@ import type { GenerateRequest, GenerateResult, GenerateJsonResult, LLMProvider }
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 
-async function generateContent(request: GenerateRequest, schema?: z.ZodType): Promise<GenerateResult> {
-  const response = await ai.models.generateContent({
-    model: env.LLM_MODEL,
-    contents: request.messages.map((message) => ({
-      role: message.role === "assistant" ? "model" : "user",
-      parts: [{ text: message.content }],
-    })),
-    config: {
-      systemInstruction: request.system,
-      maxOutputTokens: request.maxOutputTokens,
-      abortSignal: AbortSignal.timeout(60_000),
+function handleProviderError(error: unknown): never {
+  if (error instanceof ApiError) {
+    const status = error.status;
 
-      ...(schema
-        ? {
-            responseMimeType: "application/json",
-            responseJsonSchema: z.toJSONSchema(schema),
-          }
-        : {}),
+    logger.warn(
+      {
+        provider: "gemini",
+        status,
+        errorName: error.name,
+      },
+      "Gemini provider request failed",
+    );
+
+    if (status === 429) {
+      throw new AppError(503, "LLM_RATE_LIMITED", "The AI service is busy. Please try again later.");
+    }
+
+    if (status >= 500) {
+      throw new AppError(503, "LLM_UNAVAILABLE", "The AI service is temporarily unavailable. Please try again later.");
+    }
+
+    throw new Error("AI provider request failed");
+  }
+
+  // Network failures and abort/timeout errors generally have no HTTP status.
+  logger.warn(
+    {
+      provider: "gemini",
+      errorName: error instanceof Error ? error.name : "UnknownError",
     },
-  });
+    "Gemini provider connection failed",
+  );
+
+  throw new AppError(503, "LLM_UNAVAILABLE", "The AI service is temporarily unavailable. Please try again later.");
+}
+
+async function generateContent(request: GenerateRequest, schema?: z.ZodType): Promise<GenerateResult> {
+  let response;
+
+  try {
+    response = await ai.models.generateContent({
+      model: env.LLM_MODEL,
+      contents: request.messages.map((message) => ({
+        role: message.role === "assistant" ? "model" : "user",
+        parts: [{ text: message.content }],
+      })),
+      config: {
+        systemInstruction: request.system,
+        maxOutputTokens: request.maxOutputTokens,
+        abortSignal: AbortSignal.timeout(60_000),
+
+        httpOptions: {
+          retryOptions: {
+            attempts: 3,
+            httpStatusCodes: [429, 503],
+          },
+        },
+
+        ...(schema
+          ? {
+              responseMimeType: "application/json",
+              responseJsonSchema: z.toJSONSchema(schema),
+            }
+          : {}),
+      },
+    });
+  } catch (error) {
+    handleProviderError(error);
+  }
+
+  const finishReason = String(response.candidates?.[0]?.finishReason ?? "UNKNOWN");
+
+  // Check truncation before checking empty text.
+  if (finishReason === "MAX_TOKENS") {
+    throw new Error("AI response exceeded the output token limit");
+  }
 
   const text = response.text;
 
@@ -41,7 +99,7 @@ async function generateContent(request: GenerateRequest, schema?: z.ZodType): Pr
       inputTokens: usage?.promptTokenCount ?? 0,
       outputTokens: (usage?.candidatesTokenCount ?? 0) + (usage?.thoughtsTokenCount ?? 0),
     },
-    finishReason: String(response.candidates?.[0]?.finishReason ?? "UNKNOWN"),
+    finishReason,
     model: response.modelVersion ?? env.LLM_MODEL,
   };
 }
