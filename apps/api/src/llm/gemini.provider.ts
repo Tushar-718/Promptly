@@ -80,6 +80,12 @@ async function generateContent(request: GenerateRequest, schema?: z.ZodType): Pr
 
   const finishReason = String(response.candidates?.[0]?.finishReason ?? "UNKNOWN");
 
+  // Truncated output is an error for text and JSON alike.
+  // Checked before the empty-text check, so the log names the real cause.
+  if (finishReason === "MAX_TOKENS") {
+    throw new Error("Gemini response was truncated");
+  }
+
   const text = response.text;
 
   if (!text) {
@@ -106,11 +112,6 @@ export const geminiProvider: LLMProvider = {
 
   async generateJson<T>(request: GenerateRequest, schema: z.ZodType<T>): Promise<GenerateJsonResult<T>> {
     const result = await generateContent(request, schema);
-
-    // A truncated response should not be treated as complete JSON.
-    if (result.finishReason === "MAX_TOKENS") {
-      throw new Error("Gemini structured response was truncated");
-    }
 
     let data: T;
 
