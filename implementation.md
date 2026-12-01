@@ -832,7 +832,7 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 - [ ] Refresh rotation + reuse detection + logout-all
 - [ ] Google OAuth + account linking
 - [ ] Roles + `requireRole` + seed admin
-- [ ] Auth rate limiting (Redis)
+- [x] Auth rate limiting (Redis)
 - [ ] Next.js app: Tailwind, shadcn/ui, dark mode, rewrites, login/register pages, Google button
 - [ ] Frontend API client: on 401, call `/auth/refresh` **once** (single-flight) and retry; redirect to login on failure
 - [ ] Next.js middleware: redirect to `/login` when no auth cookies (the real check is always done by the API)
@@ -843,7 +843,7 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 - [x] Prompt builder per operation (summarize, rewrite, change_tone, translate, fix_grammar)
 - [x] Translate via structured output `{ detectedLanguage, translation }` validated with Zod
 - [x] `POST /generate` + Zod validation + 10k char limit
-- [ ] AI rate limiting 20/hour/user
+- [x] AI rate limiting 20/hour/user
 - [x] Retries/backoff on 429/503 + friendly errors
 - [ ] UI: text area + char counter, operation selector, option dropdowns (tone/length/format/language), result panel, loading + error states
 - [x] Log token usage from responses (console/pino for now)
