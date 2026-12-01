@@ -826,7 +826,7 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 **Learn:** monorepo, Docker Compose, Drizzle migrations, middleware design, JWT + refresh rotation, OAuth flow, RBAC.
 - [ ] pnpm workspace, `tsconfig.base.json`, `packages/shared`
 - [ ] `docker-compose.yml` (postgres+pgvector, redis, api, worker)
-- [ ] Express skeleton: env validation, pino + request ID, error handler, `/health`
+- [x] Express skeleton: env validation, pino + request ID, error handler, `/health`
 - [x] Drizzle setup, `users`, `oauth_accounts`, `refresh_tokens` migrations
 - [x] Register / login / me / logout
 - [ ] Refresh rotation + reuse detection + logout-all
