@@ -3,7 +3,8 @@
   "compilerOptions": {
     "module": "nodenext",
     "types": [],
-    "noEmit": true
+    "noEmit": true,
+    "allowImportingTsExtensions": true
   },
   "include": ["src"]
 }

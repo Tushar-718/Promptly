@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { LIMITS, TONES, SUMMARY_LENGTHS, SUMMARY_FORMATS, LANGUAGES } from "../constants.js";
+import { LIMITS, TONES, SUMMARY_LENGTHS, SUMMARY_FORMATS, LANGUAGES } from "../constants.ts";
 
 // Define input validation once.
 const inputSchema = z.string().trim().min(1, "Input cannot be empty").max(LIMITS.MAX_INPUT_CHARS, "Input is too long");
