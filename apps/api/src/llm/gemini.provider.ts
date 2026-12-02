@@ -23,6 +23,21 @@ function googleErrorLabels(error: ApiError) {
   }
 }
 
+// TEMPORARY diagnostic: remove after the FAILED_PRECONDITION cause is known.
+function preconditionMessage(error: ApiError) {
+  try {
+    const body = JSON.parse(error.message) as { error?: { status?: unknown; message?: unknown } };
+
+    if (body.error?.status === "FAILED_PRECONDITION" && typeof body.error.message === "string") {
+      return { googleMessage: body.error.message.slice(0, 200) };
+    }
+  } catch {
+    // Not JSON: nothing to add.
+  }
+
+  return {};
+}
+
 function handleProviderError(error: unknown): never {
   if (error instanceof ApiError) {
     const status = error.status;
@@ -33,6 +48,7 @@ function handleProviderError(error: unknown): never {
         status,
         errorName: error.name,
         ...googleErrorLabels(error),
+        ...preconditionMessage(error),
       },
       "Gemini provider request failed",
     );
