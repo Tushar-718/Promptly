@@ -1,0 +1,16 @@
+# Secrets and local files must never end up in an image.
+.env
+.env.*
+!.env.example
+.git
+postman
+.postman
+
+# Rebuilt inside Docker.
+**/node_modules
+**/dist
+**/.next
+
+# Not needed to build the API.
+apps/web
+*.md
