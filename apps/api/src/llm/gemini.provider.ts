@@ -8,6 +8,21 @@ import type { GenerateRequest, GenerateResult, GenerateJsonResult, LLMProvider }
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
 
+// Google's error body is JSON. Only its fixed upper-case labels are logged, never the free-text message.
+function googleErrorLabels(error: ApiError) {
+  try {
+    const body = JSON.parse(error.message) as { error?: { status?: unknown; details?: { reason?: unknown }[] } };
+    const label = (value: unknown) => (typeof value === "string" && /^[A-Z_]{1,60}$/.test(value) ? value : undefined);
+
+    return {
+      googleStatus: label(body.error?.status),
+      reason: label(body.error?.details?.find((detail) => label(detail.reason))?.reason),
+    };
+  } catch {
+    return {};
+  }
+}
+
 function handleProviderError(error: unknown): never {
   if (error instanceof ApiError) {
     const status = error.status;
@@ -17,6 +32,7 @@ function handleProviderError(error: unknown): never {
         provider: "gemini",
         status,
         errorName: error.name,
+        ...googleErrorLabels(error),
       },
       "Gemini provider request failed",
     );
