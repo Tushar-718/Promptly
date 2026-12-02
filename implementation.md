@@ -936,6 +936,7 @@ Add a row whenever a decision in §3 changes.
 | 2026-12-02 | The API runs in production as an esbuild bundle (`esbuild` added as a direct devDependency), not with `tsx` or a `tsc` build | Half the memory (about 115 MB vs about 230 MB, with 512 MB on Render), faster start, one file and no `node_modules` in the image. `tsc` + native Node also worked but was heavier |
 | 2026-12-02 | `trust proxy` is set from `TRUST_PROXY_HOPS` (default 0) instead of a fixed `1` | The right number depends on the real proxy chain (Vercel, then Render) and must be measured on the deployed API |
 | 2026-12-02 | `packages/shared` imports its own files with `.ts` extensions, and the three tsconfigs set `allowImportingTsExtensions` | Turbopack could not resolve `./x.js` to `x.ts`; `extensionAlias` did not help |
+| 2026-12-02 | Production database: Neon (Singapore, Postgres 17). Production Redis: Upstash free plan (Singapore, Redis 8.4, TLS `rediss://`). Migrations run from the developer's machine with `db:migrate:prod` and a git-ignored `.env.production` | Free; Upstash has a public TLS URL (so it can be tested before deploy), documented `EXPIRE NX`, and keeps data on restart. Render's free Key Value loses data on restart. Tested: `MULTI` + `INCR` + `EXPIRE NX` + `TTL` work as the rate limiter needs. Phase 3 note: BullMQ polling may exhaust the 500K commands/month (R4) |
 
 ---
 
