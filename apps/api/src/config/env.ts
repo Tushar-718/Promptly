@@ -14,6 +14,7 @@ const envSchema = z.object({
   GEMINI_API_KEY: z.string().min(1),
   LLM_MODEL: z.string().min(1),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
 });
 
 const result = envSchema.safeParse(process.env);

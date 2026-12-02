@@ -8,3 +8,7 @@ node_modules/
 
 .postman/
 postman/
+
+.next/
+next-env.d.ts
+*.tsbuildinfo

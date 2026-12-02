@@ -834,7 +834,7 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 - [ ] Roles + `requireRole` + seed admin
 - [x] Auth rate limiting (Redis)
 - [ ] Next.js app: Tailwind, shadcn/ui, dark mode, rewrites, login/register pages, Google button
-- [ ] Frontend API client: on 401, call `/auth/refresh` **once** (single-flight) and retry; redirect to login on failure
+- [x] Frontend API client: on 401, call `/auth/refresh` **once** (single-flight) and retry; redirect to login on failure
 - [ ] Next.js middleware: redirect to `/login` when no auth cookies (the real check is always done by the API)
 
 ### Phase 1 — AI Text Assistant (stateless)
@@ -845,7 +845,7 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 - [x] `POST /generate` + Zod validation + 10k char limit
 - [x] AI rate limiting 20/hour/user
 - [x] Retries/backoff on 429/503 + friendly errors
-- [ ] UI: text area + char counter, operation selector, option dropdowns (tone/length/format/language), result panel, loading + error states
+- [x] UI: text area + char counter, operation selector, option dropdowns (tone/length/format/language), result panel, loading + error states
 - [x] Log token usage from responses (console/pino for now)
 
 ### Phase 2 — Product features
