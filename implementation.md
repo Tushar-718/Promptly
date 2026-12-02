@@ -379,7 +379,7 @@ packages/shared/
 - **File names:** kebab-case. API module files: `<module>.<layer>.ts` (e.g. `threads.service.ts`).
 - **Layering (API):** `routes → controller (HTTP only: parse req, send res) → service (business logic) → db`. Services never touch `req`/`res`, so they can be reused by workers and the agent.
 - **Imports:** apps import shared code only via `@promptly/shared`. `web` never imports from `api` (and vice versa).
-- **Middleware order in `app.ts`:** request-id → http-logger → helmet → cors → json/cookie parsers → routes → not-found → error-handler.
+- **Middleware order in `app.ts`:** request-id → http-logger → helmet → json/cookie parsers → routes → not-found → error-handler. There is no `cors` middleware (see §12.3). `app.set("trust proxy", env.TRUST_PROXY_HOPS)` comes before all middleware.
 
 ---
 
@@ -409,6 +409,7 @@ LLM_MODEL=                                # copy exact ID from Google AI Studio 
 EMBEDDING_MODEL=gemini-embedding-001
 EMBEDDING_DIM=768
 
+TRUST_PROXY_HOPS=0                        # proxies in front of the API; measure on the deployed API (see §9.1)
 RUN_WORKER_IN_PROCESS=false               # true in production (Render)
 ADMIN_EMAIL=                              # seed script promotes this user to admin
 
@@ -645,7 +646,7 @@ After the first assistant reply, call `generateJson` with schema `{ title: strin
 | Flags | httpOnly, `SameSite=Lax`, `Secure` in prod | same |
 
 - The auth middleware reads `Authorization: Bearer` **first**, then the `access_token` cookie (keeps the API ready for a React Native client later).
-- Express: `app.set('trust proxy', 1)` in production (behind Render/Vercel proxies: needed for correct IPs and secure cookies).
+- Express: `app.set("trust proxy", env.TRUST_PROXY_HOPS)`. The default is `0`. In production, set it to the number of proxies in front of the API (Vercel, then Render: probably 2), **measured on the deployed API** (check which IP the rate limiter counts). A value that is too low groups all users under one IP; one that is too high lets a client fake its IP with `X-Forwarded-For`. Secure cookies also need the correct proxy setting.
 
 ### 9.2 Refresh rotation with reuse detection
 
@@ -805,7 +806,8 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 - **Never log** passwords, tokens, cookies, API keys or full user text. Log lengths and IDs instead.
 
 ### 12.3 Security checklist
-- helmet; JSON body limit (100 kb); CORS allowlist (mainly for local tools, since the browser uses rewrites).
+- helmet; JSON body limit (100 kb).
+- **No CORS middleware.** The browser only talks to its own origin (Next.js rewrites), and Postman, curl and mobile apps ignore CORS, so no CORS headers is the safest default. Add an allowlist (`WEB_ORIGIN` only) if the browser ever has to call the API directly (for example the SSE fallback in R2).
 - Zod validation on every input; ownership (`user_id`) checks on every query.
 - Gemini key only on the server.
 - Generic auth error messages; auth rate limiting.
@@ -927,6 +929,9 @@ Add a row whenever a decision in §3 changes.
 | 2026-11-30 | `generateJson` returns `{ data, usage, finishReason, model }` instead of only the data | Token usage must be returned and logged for structured calls too |
 | 2026-12-01 | Use the SDK's built-in retries; no custom `llm/retry.ts` | Same behaviour (backoff, jitter, attempt limit) with less code to maintain |
 | 2026-11-30 | Removed `temperature` from `LLMProvider` and the per-operation defaults | Google's docs say `gemini-3.5-flash-lite` ignores sampling parameters and future models will reject them |
+| 2026-12-02 | No `cors` package; helmet only | The browser only calls its own origin through the Next.js rewrites, and non-browser clients ignore CORS. Revisit if the browser must call the API directly |
+| 2026-12-02 | `trust proxy` is set from `TRUST_PROXY_HOPS` (default 0) instead of a fixed `1` | The right number depends on the real proxy chain (Vercel, then Render) and must be measured on the deployed API |
+| 2026-12-02 | `packages/shared` imports its own files with `.ts` extensions, and the three tsconfigs set `allowImportingTsExtensions` | Turbopack could not resolve `./x.js` to `x.ts`; `extensionAlias` did not help |
 
 ---
 
