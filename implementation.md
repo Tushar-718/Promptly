@@ -347,7 +347,8 @@ apps/api/
 │  └─ embed-normalize.test.ts       [P3]
 ├─ drizzle.config.ts                [P0]
 ├─ vitest.config.ts                 [P1]
-├─ Dockerfile                       [P0] multi-stage (dev + prod targets)
+├─ build.mjs                        [P0] esbuild: bundles src/server.ts into dist/server.mjs (one file, source map)
+├─ Dockerfile                       [P0] multi-stage (build → slim runtime), production image only
 ├─ tsconfig.json
 └─ package.json
 ```
@@ -796,7 +797,9 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 
 ### 12.1 Docker
 - **`docker-compose.yml` (dev):** `postgres` (`pgvector/pgvector` image, named volume), `redis`, `api` (dev target, source mounted, `tsx watch`), `worker` (same image, runs `worker.ts`).
-- **`apps/api/Dockerfile`:** multi-stage (deps → build → slim runtime), pnpm workspace-aware, runs as a non-root user, `NODE_ENV=production`.
+- **`apps/api/Dockerfile`:** multi-stage (build → slim runtime), pnpm workspace-aware, build context is the repo root (`docker build -f apps/api/Dockerfile .`). The build stage bundles the API with **esbuild** into one file (`dist/server.mjs`); the runtime image has only Node and that file (no `node_modules`), runs as the non-root `node` user and sets `NODE_ENV=production`. Measured 2026-12-02: starts in about 0.4 s and uses about 115-135 MB, against about 230 MB with `tsx`.
+- Native modules cannot be bundled. If one is ever added, mark it `external` in `build.mjs` and install it in the runtime image.
+- The API handles `SIGTERM`/`SIGINT`: it stops accepting connections, lets running requests finish (25 s limit), closes Postgres and Redis, then exits.
 - Production runs **one container**: API + worker in-process (`RUN_WORKER_IN_PROCESS=true`).
 - Migrations: `drizzle-kit` generates SQL files (committed). They run as an explicit step (`pnpm db:migrate`), not automatically on every boot.
 
@@ -930,6 +933,7 @@ Add a row whenever a decision in §3 changes.
 | 2026-12-01 | Use the SDK's built-in retries; no custom `llm/retry.ts` | Same behaviour (backoff, jitter, attempt limit) with less code to maintain |
 | 2026-11-30 | Removed `temperature` from `LLMProvider` and the per-operation defaults | Google's docs say `gemini-3.5-flash-lite` ignores sampling parameters and future models will reject them |
 | 2026-12-02 | No `cors` package; helmet only | The browser only calls its own origin through the Next.js rewrites, and non-browser clients ignore CORS. Revisit if the browser must call the API directly |
+| 2026-12-02 | The API runs in production as an esbuild bundle (`esbuild` added as a direct devDependency), not with `tsx` or a `tsc` build | Half the memory (about 115 MB vs about 230 MB, with 512 MB on Render), faster start, one file and no `node_modules` in the image. `tsc` + native Node also worked but was heavier |
 | 2026-12-02 | `trust proxy` is set from `TRUST_PROXY_HOPS` (default 0) instead of a fixed `1` | The right number depends on the real proxy chain (Vercel, then Render) and must be measured on the deployed API |
 | 2026-12-02 | `packages/shared` imports its own files with `.ts` extensions, and the three tsconfigs set `allowImportingTsExtensions` | Turbopack could not resolve `./x.js` to `x.ts`; `extensionAlias` did not help |
 
