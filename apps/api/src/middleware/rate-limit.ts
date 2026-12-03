@@ -50,11 +50,11 @@ export const authRateLimit = rateLimit({
   limit: LIMITS.AUTH_RATE_LIMIT,
   windowSeconds: LIMITS.AUTH_RATE_WINDOW_SECONDS,
   identify: (req) => {
-    if (!req.ip) {
+    if (!req.clientIp) {
       throw new AppError(500, "INTERNAL_ERROR", "Unable to identify client IP");
     }
 
-    return req.ip;
+    return req.clientIp;
   },
 });
 

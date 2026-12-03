@@ -73,7 +73,7 @@ Detailed checklists are in §13.
 | Testing | **Vitest**, minimal (pure utilities) | Chunker, template renderer, token helpers |
 | Deploy: web | **Vercel** | Free, fast, native Next.js |
 | Deploy: api + worker | **Render**, from the API **Docker image**; the worker runs **in the same process** (`RUN_WORKER_IN_PROCESS=true`) | Free tier has no free separate worker service |
-| Browser → API | **Next.js rewrites** `/api/*` → Express | Browser sees ONE domain, so cookies are first-party (no cross-site cookie / SameSite bugs) |
+| Browser → API | **Next.js proxy** (`apps/web/proxy.ts`) rewrites `/api/*` → Express and adds a shared-secret header | Browser sees ONE domain, so cookies are first-party (no cross-site cookie / SameSite bugs). The secret lets the API trust the client IP that Vercel reports (§9.1) |
 
 **Not used (by decision):** file storage (Cloudinary/Supabase/R2), local LLMs (Ollama), email service (v1), LangChain or other AI frameworks.
 
@@ -411,11 +411,13 @@ EMBEDDING_MODEL=gemini-embedding-001
 EMBEDDING_DIM=768
 
 TRUST_PROXY_HOPS=0                        # proxies in front of the API; measure on the deployed API (see §9.1)
+PROXY_SHARED_SECRET=                      # optional, 32+ random chars; same value in the web app. Lets the API trust x-vercel-forwarded-for (see §9.1)
 RUN_WORKER_IN_PROCESS=false               # true in production (Render)
 ADMIN_EMAIL=                              # seed script promotes this user to admin
 
 # ---------- web ----------
-API_URL=http://localhost:4000             # server-side only; target of Next.js rewrites
+API_URL=http://localhost:4000             # server-side only; target of the Next.js proxy rewrite
+PROXY_SHARED_SECRET=                      # web side: sent to the API in the x-promptly-proxy header (leave empty locally)
 ```
 
 - The API validates env at startup with Zod and **crashes immediately** on missing or invalid values.
@@ -647,7 +649,7 @@ After the first assistant reply, call `generateJson` with schema `{ title: strin
 | Flags | httpOnly, `SameSite=Lax`, `Secure` in prod | same |
 
 - The auth middleware reads `Authorization: Bearer` **first**, then the `access_token` cookie (keeps the API ready for a React Native client later).
-- Express: `app.set("trust proxy", env.TRUST_PROXY_HOPS)`. The default is `0`. In production, set it to the number of proxies in front of the API (Vercel, then Render: probably 2), **measured on the deployed API** (check which IP the rate limiter counts). A value that is too low groups all users under one IP; one that is too high lets a client fake its IP with `X-Forwarded-For`. Secure cookies also need the correct proxy setting.
+- Express: `app.set("trust proxy", env.TRUST_PROXY_HOPS)`. The default is `0`. In production, set it to the number of proxies in front of the API (Vercel, then Render: probably 2), **measured on the deployed API** (check which IP the rate limiter counts). **Client IP for rate limiting:** `middleware/client-ip.ts` sets `req.clientIp`. When a request carries the correct `x-promptly-proxy` header (value = `PROXY_SHARED_SECRET`, added by `apps/web/proxy.ts`, compared in constant time), the IP is the first value of Vercel's `x-vercel-forwarded-for`. Otherwise it is `req.ip` (from `trust proxy`). Measured 2026-12-03 through Vercel: `x-forwarded-for` has 4 entries (client, Vercel egress, Cloudflare, Render), while direct calls to onrender.com have 3, so no single hop count is right for both; setting 4 would let direct callers fake their IP. Keep `TRUST_PROXY_HOPS=3` on Render. A value that is too low groups all users under one IP; one that is too high lets a client fake its IP with `X-Forwarded-For`. Secure cookies also need the correct proxy setting.
 
 ### 9.2 Refresh rotation with reuse detection
 
@@ -938,6 +940,7 @@ Add a row whenever a decision in §3 changes.
 | 2026-12-02 | `packages/shared` imports its own files with `.ts` extensions, and the three tsconfigs set `allowImportingTsExtensions` | Turbopack could not resolve `./x.js` to `x.ts`; `extensionAlias` did not help |
 | 2026-12-02 | Production database: Neon (Postgres 17). Production Redis: Upstash free plan (Redis 8.4, TLS `rediss://`). Both are in Oregon (see the region row below). Migrations run from the developer's machine with `db:migrate:prod` and a git-ignored `.env.production` | Free; Upstash has a public TLS URL (so it can be tested before deploy), documented `EXPIRE NX`, and keeps data on restart. Render's free Key Value loses data on restart. Tested: `MULTI` + `INCR` + `EXPIRE NX` + `TTL` work as the rate limiter needs. Phase 3 note: BullMQ polling may exhaust the 500K commands/month (R4) |
 | 2026-12-02 | Production region: **Oregon (US West)** for Render, Neon and Upstash, instead of Singapore | Google's Gemini API answered `400 FAILED_PRECONDITION: User location is not supported for the API use` for calls from Render's Singapore servers, although Singapore is on Google's region list. The same key worked from the developer's laptop and from a Render service in Oregon. All three services are in one region so database and Redis calls stay fast |
+| 2026-12-03 | Client IP for rate limiting comes from `x-vercel-forwarded-for`, trusted only when the request carries a shared-secret header (`x-promptly-proxy`) added by `apps/web/proxy.ts`; the `/api/*` rewrite moves from `next.config.ts` to `proxy.ts` | Through Vercel the chain has 4 hops, direct calls have 3: `TRUST_PROXY_HOPS=3` counted Vercel's rotating egress IPs, `4` would let direct callers fake their IP. Secret-gated header works for both |
 | 2026-12-02 | Production logs record Google's error labels (`googleStatus`, `reason`) but never its free-text message | The message can echo user input. Labels are fixed upper-case words and are enough to diagnose problems |
 
 ---

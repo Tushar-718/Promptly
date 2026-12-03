@@ -15,7 +15,7 @@ export async function registerController(req: Request, res: Response) {
 export async function loginController(req: Request, res: Response) {
   const result = await login(req.body, {
     userAgent: req.get("user-agent"),
-    ip: req.ip,
+    ip: req.clientIp,
   });
 
   setAuthCookies(res, result.accessToken, result.refreshToken);
@@ -44,7 +44,7 @@ export async function refreshController(req: Request, res: Response) {
 
   const result = await refreshSession(refreshToken, {
     userAgent: req.get("user-agent"),
-    ip: req.ip,
+    ip: req.clientIp,
   });
 
   setAuthCookies(res, result.accessToken, result.refreshToken);

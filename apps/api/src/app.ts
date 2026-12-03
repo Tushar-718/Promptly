@@ -8,6 +8,7 @@ import { errorHandler } from "./middleware/error-handler.js";
 import { apiRouter } from "./routes/index.js";
 import cookieParser from "cookie-parser";
 import { env } from "./config/env.js";
+import { clientIp } from "./middleware/client-ip.js";
 
 export const app = express();
 
@@ -17,6 +18,7 @@ app.set("trust proxy", env.TRUST_PROXY_HOPS);
 // Middleware
 app.use(requestId);
 app.use(httpLogger);
+app.use(clientIp);
 app.use(helmet());
 app.use(express.json());
 app.use(cookieParser());

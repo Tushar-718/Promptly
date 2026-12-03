@@ -17,7 +17,12 @@ export const httpLogger = pinoHttp({
   },
 
   redact: {
-    paths: ["req.headers.authorization", "req.headers.cookie", "res.headers.set-cookie"],
+    paths: [
+      "req.headers.authorization",
+      "req.headers.cookie",
+      'req.headers["x-promptly-proxy"]',
+      "res.headers.set-cookie",
+    ],
     censor: "[REDACTED]",
   },
 });
