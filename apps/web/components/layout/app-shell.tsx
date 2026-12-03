@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useAuth, useLogout } from "@/hooks/use-auth";
+import { SlowHint } from "@/components/layout/slow-hint";
+import { useSlowPending } from "@/hooks/use-slow-pending";
 
 // Guards the signed-in pages and draws the header around them.
 // The real security check is always done by the API.
@@ -10,6 +12,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { data: user, isPending, error } = useAuth();
   const logout = useLogout();
+  const slow = useSlowPending(isPending);
 
   useEffect(() => {
     if (user === null) router.replace("/login");
@@ -20,7 +23,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   if (isPending || !user) {
-    return <main className="p-8 text-neutral-500">Loading…</main>;
+    return (
+      <main className="space-y-2 p-8 text-neutral-500">
+        <p>Loading…</p>
+        <SlowHint show={slow} />
+      </main>
+    );
   }
 
   return (
