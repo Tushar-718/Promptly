@@ -15,7 +15,11 @@ const envSchema = z.object({
   LLM_MODEL: z.string().min(1),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
-  PROXY_SHARED_SECRET: z.string().min(32).optional(),
+  PROXY_SHARED_SECRET: z
+    .string()
+    .min(32)
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
 });
 
 const result = envSchema.safeParse(process.env);
