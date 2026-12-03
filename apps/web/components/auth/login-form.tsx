@@ -7,11 +7,14 @@ import { useState, type FormEvent } from "react";
 import { FormField } from "@/components/auth/form-field";
 import { useLogin } from "@/hooks/use-auth";
 import { toFieldErrors, type FieldErrors } from "@/lib/form-errors";
+import { SlowHint } from "@/components/layout/slow-hint";
+import { useSlowPending } from "@/hooks/use-slow-pending";
 
 export function LoginForm() {
   const router = useRouter();
   const login = useLogin();
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const slow = useSlowPending(login.isPending);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,6 +58,8 @@ export function LoginForm() {
       >
         {login.isPending ? "Signing in…" : "Sign in"}
       </button>
+
+      <SlowHint show={slow} />
 
       <p className="text-center text-sm text-neutral-600">
         No account?{" "}

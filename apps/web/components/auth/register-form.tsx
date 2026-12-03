@@ -7,11 +7,14 @@ import { useState, type FormEvent } from "react";
 import { FormField } from "@/components/auth/form-field";
 import { useRegister } from "@/hooks/use-auth";
 import { toFieldErrors, type FieldErrors } from "@/lib/form-errors";
+import { useSlowPending } from "@/hooks/use-slow-pending";
+import { SlowHint } from "@/components/layout/slow-hint";
 
 export function RegisterForm() {
   const router = useRouter();
   const register = useRegister();
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const slow = useSlowPending(register.isPending);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -57,6 +60,8 @@ export function RegisterForm() {
       >
         {register.isPending ? "Creating account…" : "Create account"}
       </button>
+
+      <SlowHint show={slow} />
 
       <p className="text-center text-sm text-neutral-600">
         Already have an account?{" "}

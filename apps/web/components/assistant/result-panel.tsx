@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { ApiError } from "@/lib/api-client";
 import type { GenerateOutput } from "@/hooks/use-generate";
+import { useSlowPending } from "@/hooks/use-slow-pending";
+import { SlowHint } from "@/components/layout/slow-hint";
 
 const LANGUAGE_NAMES = { en: "English", hi: "Hindi", other: "another language" } as const;
 
@@ -24,6 +26,7 @@ type ResultPanelProps = {
 
 export function ResultPanel({ result, error, isPending }: ResultPanelProps) {
   const [copied, setCopied] = useState(false);
+  const slow = useSlowPending(isPending);
 
   async function copy() {
     if (!result) return;
@@ -39,9 +42,12 @@ export function ResultPanel({ result, error, isPending }: ResultPanelProps) {
 
   if (isPending) {
     return (
-      <p role="status" className="text-sm text-neutral-500">
-        Working on it… this can take a few seconds.
-      </p>
+      <div className="space-y-1">
+        <p role="status" className="text-sm text-neutral-500">
+          Working on it… this can take a few seconds.
+        </p>
+        <SlowHint show={slow} />
+      </div>
     );
   }
 
