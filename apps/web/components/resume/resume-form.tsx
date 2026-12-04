@@ -12,6 +12,7 @@ type ResumeFormProps = {
   onSubmit: (input: ReviewResumeInput) => void;
   isPending: boolean;
 };
+const MAX_FILE_MB = LIMITS.MAX_RESUME_FILE_BYTES / (1024 * 1024);
 
 export function ResumeForm({ onSubmit, isPending }: ResumeFormProps) {
   const extract = useExtractResume();
@@ -36,7 +37,7 @@ export function ResumeForm({ onSubmit, isPending }: ResumeFormProps) {
     setFileError(null);
 
     if (file.size > LIMITS.MAX_RESUME_FILE_BYTES) {
-      setFileError("The file is too large (5 MB maximum).");
+      setFileError(`The file is too large (${MAX_FILE_MB} MB maximum).`);
       return;
     }
 
@@ -86,7 +87,7 @@ export function ResumeForm({ onSubmit, isPending }: ResumeFormProps) {
             ? "Reading your file…"
             : fileName
               ? `Read ${fileName}. Check the text below and fix anything that looks wrong.`
-              : "Upload a PDF or text file (up to 5 MB, text-based PDFs only), or paste the text below."}
+              : `Upload a PDF or text file (up to ${MAX_FILE_MB} MB, text-based PDFs only), or paste the text below.`}
         </p>
         {extractMessage && (
           <p role="alert" className="text-sm text-red-600">
