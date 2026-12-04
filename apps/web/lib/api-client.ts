@@ -52,7 +52,8 @@ async function toApiError(response: Response) {
   return new ApiError(
     response.status,
     data?.error?.code ?? "INTERNAL_ERROR",
-    data?.error?.message ?? "Something went wrong. Please try again.",
+    data?.error?.message ??
+      (response.status === 413 ? "The upload is too large for the server." : "Something went wrong. Please try again."),
     retryAfter > 0 ? retryAfter : undefined,
   );
 }

@@ -780,7 +780,7 @@ Values live in `packages/shared/constants.ts` (single place to change them).
 | AI requests (messages, regenerate, document questions, `/generate`) | **20 / hour / user** | Redis `rl:ai:{userId}` |
 | Auth attempts (login/register) | 10 / 15 min / IP | Redis `rl:auth:{ip}` |
 | Text input | **10,000 characters** | Zod |
-| File size | **5 MB** | Multer `limits.fileSize` |
+| File size | **4 MB** (Vercel's proxy rejects request bodies above about 4.5 MB, measured 2026-12-04) | Multer `limits.fileSize` |
 | Documents per user | **5** | service check before insert |
 | File types | PDF, TXT (checked by mimetype **and** magic bytes `%PDF-`) | upload middleware |
 
@@ -859,14 +859,14 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 
 ### Phase 1.5 — Resume review (added 2026-12-03)
 **Learn:** file upload and PDF text extraction, structured output at scale, grounding model claims in evidence, scoring in code instead of trusting the model's number.
-- [ ] Shared limits + `reviewResumeSchema` (resume text, optional job description)
-- [ ] `POST /resume/extract`: Multer memory upload (5 MB), mimetype + `%PDF-` magic bytes, `unpdf` text + page count, reject scanned PDFs; the file is never stored; the user sees (and can edit) the extracted text
-- [ ] ATS readiness score computed **in code** from checks (contact details, standard sections, length, bullets, numbers in bullets, extraction quality); the model never gives a number
-- [ ] Qualitative feedback via `generateJson`: strengths and weaknesses, each with a quote from the resume as evidence; the API drops any item whose quote is not in the resume
-- [ ] Job match when a job description is pasted: the model extracts each requirement (must / nice) and judges it met / partial / missing with a resume quote; the **score is computed in code** from the verified list
-- [ ] `POST /resume/review` behind auth + the AI rate limit (20/hour); logs lengths and scores only, never resume text
-- [ ] UI: upload or paste, editable extracted text, score cards, strengths / gaps / suggestions
-- [ ] Deploy and test on the live site; privacy note in the UI (free Gemini tier, resume contains personal data)
+- [x] Shared limits + `reviewResumeSchema` (resume text, optional job description)
+- [x] `POST /resume/extract`: Multer memory upload (4 MB: Vercel's proxy rejects larger bodies), mimetype + `%PDF-` magic bytes, `unpdf` text + page count, reject scanned PDFs; the file is never stored; the user sees (and can edit) the extracted text
+- [x] ATS readiness score computed **in code** from checks (contact details, standard sections, length, bullets, numbers in bullets, extraction quality); the model never gives a number
+- [x] Qualitative feedback via `generateJson`: strengths and weaknesses, each with a quote from the resume as evidence; the API drops any item whose quote is not in the resume
+- [x] Job match when a job description is pasted: the model extracts each requirement (must / nice) and judges it met / partial / missing with a resume quote; the **score is computed in code** from the verified list
+- [x] `POST /resume/review` behind auth + the AI rate limit (20/hour); logs lengths and scores only, never resume text
+- [x] UI: upload or paste, editable extracted text, score cards, strengths / gaps / suggestions
+- [x] Deploy and test on the live site; privacy note in the UI (free Gemini tier, resume contains personal data)
 
 ### Phase 2 — Product features
 **Learn:** SSE streaming, conversation context, prompt templating, versioning, caching, cost tracking.
@@ -887,7 +887,7 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 ### Phase 3 — Documents (RAG)
 **Learn:** extraction, chunking, embeddings, vector search, grounding, citations, background jobs.
 - [ ] Enable `vector` extension; `documents`, `document_chunks` + HNSW index
-- [ ] Upload endpoint: Multer memory, 5 MB, type + magic bytes, 5-doc limit
+- [ ] Upload endpoint: Multer memory, 4 MB (see §11), type + magic bytes, 5-doc limit
 - [ ] Per-page extraction (unpdf) + scanned-PDF rejection
 - [ ] BullMQ queue `documents`, job `{ documentId }`, `jobId = documentId`, 3 attempts, exponential backoff
 - [ ] Worker: chunk → embed (batched, `RETRIEVAL_DOCUMENT`, 768, normalized) → insert in a transaction (delete old chunks first, so retries are idempotent) → `ready` / `failed`
@@ -923,6 +923,7 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 | R3 | **Render free instance sleeps.** The first request after idle can take ~1 min and the Vercel proxy may time out. | Show a "waking up server" state in the UI; health ping on app load. |
 | R4 | **BullMQ on a free managed Redis** (e.g. Upstash) can use many Redis commands even when idle and exhaust the free quota. | At deploy time, compare free Redis options (Upstash vs Render Key Value); tune worker settings (`drainDelay`, `stalledInterval`). |
 | R5 | **Neon free storage is small**; vectors grow fast (768 floats ≈ 3 KB per chunk + text). | Enforce the 5-doc / 5 MB limits; delete chunks on document delete; watch the size in the Neon dashboard. |
+| R7 | **Vercel rejects proxied request bodies above about 4.5 MB** (`FUNCTION_PAYLOAD_TOO_LARGE`, a non-JSON 413 from Vercel itself, before the API sees the request). Measured 2026-12-04: 4.48 MB passed, 4.51 MB failed. | Keep uploads at 4 MB or less, and make the client show a clear message for a non-JSON 413. If larger files are ever needed, upload straight to the API (needs CORS and cookie changes). |
 | R6 | **512 MB RAM** on the free instance: PDF parsing + worker in-process. | 5 MB file limit, worker concurrency = 1, process pages sequentially. |
 
 ---
@@ -955,6 +956,7 @@ Add a row whenever a decision in §3 changes.
 | 2026-12-02 | Production region: **Oregon (US West)** for Render, Neon and Upstash, instead of Singapore | Google's Gemini API answered `400 FAILED_PRECONDITION: User location is not supported for the API use` for calls from Render's Singapore servers, although Singapore is on Google's region list. The same key worked from the developer's laptop and from a Render service in Oregon. All three services are in one region so database and Redis calls stay fast |
 | 2026-12-03 | Client IP for rate limiting comes from `x-vercel-forwarded-for`, trusted only when the request carries a shared-secret header (`x-promptly-proxy`) added by `apps/web/proxy.ts`; the `/api/*` rewrite moves from `next.config.ts` to `proxy.ts` | Through Vercel the chain has 4 hops, direct calls have 3: `TRUST_PROXY_HOPS=3` counted Vercel's rotating egress IPs, `4` would let direct callers fake their IP. Secret-gated header works for both |
 | 2026-12-03 | Resume review added as Phase 1.5, built before Phase 2; scores are computed in code from model-extracted, evidence-checked facts, not asked from the model | A model's own "73% match" is unreliable and different on each run. Evidence quotes can be checked against the resume text, and a code-computed score is repeatable and explainable |
+| 2026-12-04 | Upload limit lowered from 5 MB to 4 MB | Vercel rejects proxied bodies above about 4.5 MB with its own non-JSON error, so a 5 MB limit gave 4.5-5 MB files a vague message. A real resume is far smaller. Parsing a 4.4 MB PDF took about 3.5 s on Render's free instance without memory problems |
 | 2026-12-03 | Working mode: fast mode (copy-paste files with explanations, step by step) for all remaining work | Developer's decision to finish faster; learning continues through reviews and the bugs met in development and deployment |
 | 2026-12-02 | Production logs record Google's error labels (`googleStatus`, `reason`) but never its free-text message | The message can echo user input. Labels are fixed upper-case words and are enough to diagnose problems |
 

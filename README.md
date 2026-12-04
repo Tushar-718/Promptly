@@ -1,6 +1,6 @@
 # Promptly
 
-An AI text assistant. Paste text, pick an operation (summarize, rewrite, change tone, translate, fix grammar) and get the result from Google's Gemini model.
+An AI text assistant, plus a resume reviewer. Paste text, pick an operation (summarize, rewrite, change tone, translate, fix grammar) and get the result from Google's Gemini model. Upload a resume (and optionally a job description) to get an ATS readiness score, evidence-backed feedback and a job match.
 
 **Live demo: https://promptly-liard-eight.vercel.app**
 
@@ -12,9 +12,20 @@ An AI text assistant. Paste text, pick an operation (summarize, rewrite, change 
 |---|---|
 | ![Translate English to Hindi](docs/screenshots/translate.png) | ![Sign in page](docs/screenshots/login.png) |
 
+## Resume review
+
+Upload a PDF or paste your resume, add a job description if you have one, and get:
+
+- an **ATS readiness score** (how easily software can read your resume),
+- a **job match score** with each requirement marked met, partly or missing,
+- **feedback** with a quote from your resume behind every point.
+
+![Resume review](docs/screenshots/resume-review.png)
+
 ## What it does
 
 - **Five operations:** summarize (length and format options), rewrite, change tone, translate English ↔ Hindi (the source language is detected and returned as structured JSON) and fix grammar.
+- **Resume review:** PDF or text upload, an editable extracted text, two scores and feedback (details below). Your name, email, phone, address and links are removed before the AI sees your resume, and the screen shows exactly what was sent.
 - **Accounts:** email and password sign-up and sign-in, with sessions that stay alive across tabs.
 - **Abuse protection:** per-user AI limit (20 requests per hour) and per-IP auth limit (10 attempts per 15 minutes), both backed by Redis.
 - **Safe by default:** CSP and other security headers, input capped at 10,000 characters, and user text treated as data inside the prompt, not as instructions.
@@ -38,6 +49,9 @@ Request path for an AI call: `route → rate limit → validate (Zod) → contro
 
 - **Refresh-token rotation with reuse detection.** Access tokens are short-lived JWTs (15 min). Refresh tokens are opaque random values, stored only as SHA-256 hashes, rotated on every use and grouped in families. Presenting an already-used token revokes the whole family. Both sit in `httpOnly` cookies.
 - **One refresh at a time, even across tabs.** The web client shares a single in-flight refresh and uses the Web Locks API so two tabs never rotate the same token at once. Without the lock, a tab lost its session when I tested it.
+- **Scores computed in code, not asked from the AI.** A model's own "73% match" changes from run to run. Here the model only lists the job's requirements and judges each one with a quote from the resume; the code checks that every quote really appears in the resume, then computes the score from the verified list. The ATS score is plain code too, with a reason for every point lost.
+- **A privacy filter before the AI.** Names, emails, phones, links, addresses and lines like "Date of Birth" are replaced with placeholders before anything is sent to Gemini. The checks that need them (does the resume have a phone number?) run on the original text on the server only. The filter is pattern-based and not perfect, so the response includes the exact text that was sent.
+- **Found limits by measuring.** Vercel's proxy rejects request bodies above about 4.5 MB with its own error, so uploads are capped at 4 MB. I found it by testing files at 4.0, 4.2, 4.4 and 4.5 MB on the live site.
 - **A rate limiter that fails closed.** Redis `MULTI` with `INCR` and `EXPIRE NX` makes the window atomic. If Redis is down, requests are rejected instead of silently unlimited.
 - **The real client IP behind three proxies.** Through Vercel the `X-Forwarded-For` chain has four entries; calling the API directly gives three, so no single `trust proxy` value is right for both. The Next.js proxy adds a shared-secret header, and only requests carrying it may use Vercel's client-IP header. Forged IP headers sent straight to the API are ignored.
 - **Found a hosting problem by measuring.** Gemini answered "User location is not supported" for calls from Render's Singapore servers, even though the same key worked from my laptop. I proved it with a second service in Oregon, then moved the API, database and Redis there together.

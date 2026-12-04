@@ -18,7 +18,7 @@ function toAppError(err: unknown): AppError {
   // multer marks its errors with name "MulterError" and a "code"
   if (err instanceof Error && err.name === "MulterError" && "code" in err) {
     if (err.code === "LIMIT_FILE_SIZE") {
-      return new AppError(413, "FILE_TOO_LARGE", "The file is too large (5 MB maximum)");
+      return new AppError(413, "FILE_TOO_LARGE", "The file is too large (4 MB maximum)");
     }
     return new AppError(400, "VALIDATION_ERROR", "Upload exactly one file in the 'file' field");
   }

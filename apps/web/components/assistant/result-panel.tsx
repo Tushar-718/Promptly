@@ -8,16 +8,6 @@ import { SlowHint } from "@/components/layout/slow-hint";
 
 const LANGUAGE_NAMES = { en: "English", hi: "Hindi", other: "another language" } as const;
 
-// function errorMessage(error: Error) {
-//   if (error instanceof ApiError && error.code === "RATE_LIMITED" && error.retryAfterSeconds) {
-//     const minutes = Math.ceil(error.retryAfterSeconds / 60);
-
-//     return `You've reached the limit of AI requests. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`;
-//   }
-
-//   return error.message;
-// }
-
 type ResultPanelProps = {
   result: GenerateOutput | undefined;
   error: Error | null;
