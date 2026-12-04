@@ -1,15 +1,22 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useAuth, useLogout } from "@/hooks/use-auth";
 import { SlowHint } from "@/components/layout/slow-hint";
 import { useSlowPending } from "@/hooks/use-slow-pending";
 
+const NAV_LINKS = [
+  { href: "/assistant", label: "Assistant" },
+  { href: "/resume", label: "Resume review" },
+] as const;
+
 // Guards the signed-in pages and draws the header around them.
 // The real security check is always done by the API.
 export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { data: user, isPending, error } = useAuth();
   const logout = useLogout();
   const slow = useSlowPending(isPending);
@@ -35,13 +42,27 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen">
       <header className="border-b border-neutral-200">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
-          <span className="font-bold">Promptly</span>
+          <div className="flex items-center gap-3 sm:gap-5">
+            <span className="font-bold">Promptly</span>
+            <nav aria-label="Main" className="flex gap-3 text-sm sm:gap-4">
+              {NAV_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={pathname.startsWith(link.href) ? "page" : undefined}
+                  className="whitespace-nowrap text-neutral-600 hover:text-neutral-900 aria-[current=page]:font-medium aria-[current=page]:text-neutral-900 aria-[current=page]:underline aria-[current=page]:underline-offset-4"
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
           <div className="flex items-center gap-3 text-sm">
-            <span className="text-neutral-600">{user.name}</span>
+            <span className="hidden text-neutral-600 sm:inline">{user.name}</span>
             <button
               onClick={() => logout.mutate()}
               disabled={logout.isPending}
-              className="rounded-md border border-neutral-300 px-3 py-1.5 disabled:opacity-50"
+              className="whitespace-nowrap rounded-md border border-neutral-300 px-3 py-1.5 disabled:opacity-50"
             >
               Sign out
             </button>

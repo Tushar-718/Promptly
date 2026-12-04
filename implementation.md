@@ -705,6 +705,8 @@ All request bodies are validated with Zod schemas from `packages/shared`.
 | GET | `/auth/google/callback` | |
 
 ### Phase 1 (stateless, removed or kept as internal in Phase 2)
+| POST | `/resume/extract` | multipart `file` (PDF/TXT) → `{ text, pageCount }`; nothing is stored |
+| POST | `/resume/review` | `{ resumeText, jobDescription? }` → ATS readiness score + feedback, plus job match when a job description is given |
 | POST | `/generate` | `{ operation, options, input }` → `{ output, usage }` (JSON); `translate` also returns `detectedLanguage` (`en` / `hi` / `other`) |
 
 ### Templates
@@ -855,6 +857,17 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 - [x] UI: text area + char counter, operation selector, option dropdowns (tone/length/format/language), result panel, loading + error states
 - [x] Log token usage from responses (console/pino for now)
 
+### Phase 1.5 — Resume review (added 2026-12-03)
+**Learn:** file upload and PDF text extraction, structured output at scale, grounding model claims in evidence, scoring in code instead of trusting the model's number.
+- [ ] Shared limits + `reviewResumeSchema` (resume text, optional job description)
+- [ ] `POST /resume/extract`: Multer memory upload (5 MB), mimetype + `%PDF-` magic bytes, `unpdf` text + page count, reject scanned PDFs; the file is never stored; the user sees (and can edit) the extracted text
+- [ ] ATS readiness score computed **in code** from checks (contact details, standard sections, length, bullets, numbers in bullets, extraction quality); the model never gives a number
+- [ ] Qualitative feedback via `generateJson`: strengths and weaknesses, each with a quote from the resume as evidence; the API drops any item whose quote is not in the resume
+- [ ] Job match when a job description is pasted: the model extracts each requirement (must / nice) and judges it met / partial / missing with a resume quote; the **score is computed in code** from the verified list
+- [ ] `POST /resume/review` behind auth + the AI rate limit (20/hour); logs lengths and scores only, never resume text
+- [ ] UI: upload or paste, editable extracted text, score cards, strengths / gaps / suggestions
+- [ ] Deploy and test on the live site; privacy note in the UI (free Gemini tier, resume contains personal data)
+
 ### Phase 2 — Product features
 **Learn:** SSE streaming, conversation context, prompt templating, versioning, caching, cost tracking.
 - [ ] Tables: `prompt_templates` (+ seed defaults), `threads`, `messages`, `message_versions`, `usage_events`
@@ -941,6 +954,8 @@ Add a row whenever a decision in §3 changes.
 | 2026-12-02 | Production database: Neon (Postgres 17). Production Redis: Upstash free plan (Redis 8.4, TLS `rediss://`). Both are in Oregon (see the region row below). Migrations run from the developer's machine with `db:migrate:prod` and a git-ignored `.env.production` | Free; Upstash has a public TLS URL (so it can be tested before deploy), documented `EXPIRE NX`, and keeps data on restart. Render's free Key Value loses data on restart. Tested: `MULTI` + `INCR` + `EXPIRE NX` + `TTL` work as the rate limiter needs. Phase 3 note: BullMQ polling may exhaust the 500K commands/month (R4) |
 | 2026-12-02 | Production region: **Oregon (US West)** for Render, Neon and Upstash, instead of Singapore | Google's Gemini API answered `400 FAILED_PRECONDITION: User location is not supported for the API use` for calls from Render's Singapore servers, although Singapore is on Google's region list. The same key worked from the developer's laptop and from a Render service in Oregon. All three services are in one region so database and Redis calls stay fast |
 | 2026-12-03 | Client IP for rate limiting comes from `x-vercel-forwarded-for`, trusted only when the request carries a shared-secret header (`x-promptly-proxy`) added by `apps/web/proxy.ts`; the `/api/*` rewrite moves from `next.config.ts` to `proxy.ts` | Through Vercel the chain has 4 hops, direct calls have 3: `TRUST_PROXY_HOPS=3` counted Vercel's rotating egress IPs, `4` would let direct callers fake their IP. Secret-gated header works for both |
+| 2026-12-03 | Resume review added as Phase 1.5, built before Phase 2; scores are computed in code from model-extracted, evidence-checked facts, not asked from the model | A model's own "73% match" is unreliable and different on each run. Evidence quotes can be checked against the resume text, and a code-computed score is repeatable and explainable |
+| 2026-12-03 | Working mode: fast mode (copy-paste files with explanations, step by step) for all remaining work | Developer's decision to finish faster; learning continues through reviews and the bugs met in development and deployment |
 | 2026-12-02 | Production logs record Google's error labels (`googleStatus`, `reason`) but never its free-text message | The message can echo user input. Labels are fixed upper-case words and are enough to diagnose problems |
 
 ---

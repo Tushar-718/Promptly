@@ -7,7 +7,10 @@ export type ErrorCode =
   | "UNAUTHENTICATED"
   | "LLM_RATE_LIMITED"
   | "LLM_UNAVAILABLE"
-  | "RATE_LIMITED";
+  | "RATE_LIMITED"
+  | "FILE_TOO_LARGE"
+  | "UNSUPPORTED_FILE_TYPE"
+  | "SCANNED_PDF";
 
 export class AppError extends Error {
   readonly statusCode: number;

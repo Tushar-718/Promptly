@@ -58,6 +58,19 @@ export const authRateLimit = rateLimit({
   },
 });
 
+export const uploadRateLimit = rateLimit({
+  name: "upload",
+  limit: LIMITS.UPLOAD_RATE_LIMIT,
+  windowSeconds: LIMITS.UPLOAD_RATE_WINDOW_SECONDS,
+  identify: (req) => {
+    if (!req.user) {
+      throw new AppError(401, "UNAUTHENTICATED", "Authentication required");
+    }
+
+    return req.user.id;
+  },
+});
+
 export const aiRateLimit = rateLimit({
   name: "ai",
   limit: LIMITS.AI_RATE_LIMIT,

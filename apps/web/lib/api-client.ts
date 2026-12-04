@@ -23,12 +23,15 @@ type RequestOptions = {
 };
 
 async function send(path: string, { method = "GET", body, signal }: RequestOptions) {
+  // A file upload is sent as it is: the browser adds its own multipart Content-Type.
+  const isFormData = body instanceof FormData;
+
   try {
     return await fetch(`${API_BASE}${path}`, {
       method,
       signal,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined || isFormData ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
     });
   } catch (error) {
     // The caller cancelled on purpose: pass that through unchanged.
