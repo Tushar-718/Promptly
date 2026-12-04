@@ -1,22 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError } from "@/lib/api-client";
+import { describeError } from "@/lib/error-message";
 import type { GenerateOutput } from "@/hooks/use-generate";
 import { useSlowPending } from "@/hooks/use-slow-pending";
 import { SlowHint } from "@/components/layout/slow-hint";
 
 const LANGUAGE_NAMES = { en: "English", hi: "Hindi", other: "another language" } as const;
 
-function errorMessage(error: Error) {
-  if (error instanceof ApiError && error.code === "RATE_LIMITED" && error.retryAfterSeconds) {
-    const minutes = Math.ceil(error.retryAfterSeconds / 60);
+// function errorMessage(error: Error) {
+//   if (error instanceof ApiError && error.code === "RATE_LIMITED" && error.retryAfterSeconds) {
+//     const minutes = Math.ceil(error.retryAfterSeconds / 60);
 
-    return `You've reached the limit of AI requests. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`;
-  }
+//     return `You've reached the limit of AI requests. Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`;
+//   }
 
-  return error.message;
-}
+//   return error.message;
+// }
 
 type ResultPanelProps = {
   result: GenerateOutput | undefined;
@@ -54,7 +54,7 @@ export function ResultPanel({ result, error, isPending }: ResultPanelProps) {
   if (error) {
     return (
       <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-        {errorMessage(error)}
+        {describeError(error)}
       </p>
     );
   }
