@@ -4,9 +4,14 @@ import { logger } from "../lib/logger.js";
 import { z } from "zod";
 
 import { env } from "../config/env.js";
+import { EMBEDDING_DIMENSIONS, MAX_EMBEDDING_BATCH, formatEmbeddingInput } from "./embedding-input.js";
+import type { EmbeddingKind } from "./embedding-input.js";
 import type { GenerateRequest, GenerateResult, GenerateJsonResult, LLMProvider } from "./types.js";
 
 const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+
+// The SDK does not retry unless asked to.
+const retryOptions = { attempts: 3, httpStatusCodes: [429, 503] };
 
 // Google's error body is JSON. Only its fixed upper-case labels are logged, never the free-text message.
 function googleErrorLabels(error: ApiError) {
@@ -75,12 +80,7 @@ async function generateContent(request: GenerateRequest, schema?: z.ZodType): Pr
         maxOutputTokens: request.maxOutputTokens,
         abortSignal: AbortSignal.timeout(60_000),
 
-        httpOptions: {
-          retryOptions: {
-            attempts: 3,
-            httpStatusCodes: [429, 503],
-          },
-        },
+        httpOptions: { retryOptions },
 
         ...(schema
           ? {
@@ -121,9 +121,50 @@ async function generateContent(request: GenerateRequest, schema?: z.ZodType): Pr
   };
 }
 
+async function embedTexts(texts: string[], kind: EmbeddingKind): Promise<number[][]> {
+  if (texts.length === 0) {
+    return [];
+  }
+
+  // A programming error, not a user error: the caller must split its work into batches.
+  if (texts.length > MAX_EMBEDDING_BATCH) {
+    throw new Error("Too many texts in one embedding request");
+  }
+
+  let response;
+
+  try {
+    response = await ai.models.embedContent({
+      model: env.EMBEDDING_MODEL,
+      // One Content object per text. A plain string array would return ONE combined vector.
+      contents: texts.map((text) => ({ parts: [{ text: formatEmbeddingInput(text, kind) }] })),
+      config: {
+        outputDimensionality: EMBEDDING_DIMENSIONS,
+        abortSignal: AbortSignal.timeout(60_000),
+        httpOptions: { retryOptions },
+      },
+    });
+  } catch (error) {
+    handleProviderError(error);
+  }
+
+  const vectors = (response.embeddings ?? []).map((embedding) => embedding.values ?? []);
+
+  // A missing or misaligned vector would attach one chunk's meaning to another, so fail instead.
+  if (vectors.length !== texts.length || vectors.some((vector) => vector.length !== EMBEDDING_DIMENSIONS)) {
+    throw new Error("Gemini returned unexpected embeddings");
+  }
+
+  return vectors;
+}
+
 export const geminiProvider: LLMProvider = {
   async generate(request) {
     return generateContent(request);
+  },
+
+  async embed(texts, kind) {
+    return embedTexts(texts, kind);
   },
 
   async generateJson<T>(request: GenerateRequest, schema: z.ZodType<T>): Promise<GenerateJsonResult<T>> {
