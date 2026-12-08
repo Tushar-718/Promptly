@@ -631,7 +631,7 @@ After the first assistant reply, call `generateJson` with schema `{ title: strin
 | Task prefixes | `gemini-embedding-2` has no `taskType`. Documents: `title: {title or none} \| text: {chunk}`; questions: `task: question answering \| query: {question}` |
 | Batching | each text goes in its own `Content` object: a plain string array returns ONE combined vector. Check that the number of vectors equals the number of texts |
 | Normalization | not needed: `gemini-embedding-2` normalizes reduced dimensions itself |
-| Retrieval | cosine distance (`<=>`), **filtered by document_id AND user_id**, top-k = 5 |
+| Retrieval | cosine distance (`<=>`), **filtered by document_id AND user_id**, top-k = 5. **Exact search**: filter first (`MATERIALIZED` CTE), then sort. The HNSW index is not used for this query |
 | Scanned PDF check | reject if extracted text < ~100 chars total or very low chars-per-page → error `SCANNED_PDF` |
 | Answer rules | answer only from the context; cite sources as `[n]`; if not in context, say "I couldn't find that in this document" |
 | Stretch | rewrite follow-up questions into standalone questions before retrieval ("what about the second point?") |
@@ -963,6 +963,7 @@ Add a row whenever a decision in §3 changes.
 | 2026-12-04 | No job queue (BullMQ) for the Phase 3 MVP: the upload returns at once with status `processing`, the document is processed in the background of the same process, and the page polls the status. Limits: 4 MB, PDF or TXT, 5 documents per user, about 150 pages | BullMQ polls Redis all the time and could use up Upstash's 500K commands a month while idle (risk R4). A restart during processing marks that document failed and the user uploads again, which is acceptable for a demo. Add BullMQ later if needed |
 | 2026-12-08 | Embedding model: `gemini-embedding-2` @ 768 dims, replacing `gemini-embedding-001` | Google's current model, with no announced shutdown date (001: May 2028 at the earliest), 8,192 input tokens and automatic normalization. Both have a free tier. No vectors were stored yet, so switching cost nothing |
 | 2026-12-08 | Documents are capped at 200,000 characters of extracted text (replaces "about 150 pages") | The free embedding quota counts every chunk as one request: 100 a minute and 1,000 a day (AI Studio; counting measured). 200,000 characters is about 200 chunks and 2 minutes of processing; 150 pages would be about 5 minutes and half a day's quota |
+| 2026-12-08 | Retrieval is an exact search within one document, not an HNSW index search | The index picks the nearest chunks of all documents and filters afterwards: in a test with it forced on, 0 of 5 results came back for a small document among 3,000 other chunks. One document has a few hundred chunks at most, so exact search is fast and never misses. The index stays for a possible search across documents |
 | 2026-12-03 | Working mode: fast mode (copy-paste files with explanations, step by step) for all remaining work | Developer's decision to finish faster; learning continues through reviews and the bugs met in development and deployment |
 | 2026-12-02 | Production logs record Google's error labels (`googleStatus`, `reason`) but never its free-text message | The message can echo user input. Labels are fixed upper-case words and are enough to diagnose problems |
 
