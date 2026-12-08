@@ -10,7 +10,8 @@ export type ErrorCode =
   | "RATE_LIMITED"
   | "FILE_TOO_LARGE"
   | "UNSUPPORTED_FILE_TYPE"
-  | "SCANNED_PDF";
+  | "SCANNED_PDF"
+  | "DOCUMENT_LIMIT_REACHED";
 
 export class AppError extends Error {
   readonly statusCode: number;

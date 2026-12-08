@@ -15,6 +15,10 @@ export const LIMITS = {
 
   UPLOAD_RATE_LIMIT: 30,
   UPLOAD_RATE_WINDOW_SECONDS: 60 * 60,
+  MAX_DOCUMENTS_PER_USER: 5,
+  MIN_DOCUMENT_CHARS: 200,
+  MAX_DOCUMENT_CHARS: 200_000,
+  MAX_DOCUMENT_PAGES: 150,
 } as const;
 
 export const TONES = ["formal", "casual", "professional", "friendly"] as const;

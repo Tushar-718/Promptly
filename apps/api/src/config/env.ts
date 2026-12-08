@@ -13,6 +13,8 @@ const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   GEMINI_API_KEY: z.string().min(1),
   LLM_MODEL: z.string().min(1),
+  // Changing this makes every stored vector useless: all documents would need embedding again.
+  EMBEDDING_MODEL: z.string().min(1).default("gemini-embedding-2"),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   PROXY_SHARED_SECRET: z

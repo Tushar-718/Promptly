@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { EmbeddingKind } from "./embedding-input.js";
 
 export type LLMMessage = {
   role: "user" | "assistant";
@@ -29,4 +30,7 @@ export interface LLMProvider {
   generate(request: GenerateRequest): Promise<GenerateResult>;
 
   generateJson<T>(request: GenerateRequest, schema: z.ZodType<T>): Promise<GenerateJsonResult<T>>;
+
+  // Returns one vector per text, in the same order.
+  embed(texts: string[], kind: EmbeddingKind): Promise<number[][]>;
 }

@@ -62,7 +62,7 @@ Detailed checklists are in §13.
 | Background jobs | **BullMQ** | Document processing off the request path |
 | LLM provider | **Google Gemini API** (free tier) via **`@google/genai`** SDK, behind our own `LLMProvider` interface | Free; the raw SDK teaches what happens underneath; the interface allows swapping (e.g. Groq) |
 | Chat model | Gemini **Flash / Flash-Lite** family, set by env `LLM_MODEL` | Free-tier friendly. **Copy the exact model ID from Google AI Studio**: IDs change often. |
-| Embedding model | **`gemini-embedding-001`**, `outputDimensionality = 768` | 3072 is the default, but 768 saves storage and fits pgvector's HNSW limit (≤ 2000 dims). **Locked**: changing it means re-embedding everything. |
+| Embedding model | **`gemini-embedding-2`**, `outputDimensionality = 768` | Current model; 768 saves storage and fits pgvector's HNSW limit (≤ 2000 dims). **Locked once documents are stored**: vectors from different models can't be compared, so changing it means re-embedding everything. |
 | Password hashing | **bcryptjs** (cost 12) | Pure JS: no native build problems inside Docker |
 | Auth | JWT access token (15 min) + opaque refresh token (7 days, rotated, hashed in Postgres, reuse detection) in **httpOnly cookies**; JWT library `jsonwebtoken` | Practice; secure for the web |
 | OAuth | Google OAuth 2.0 authorization-code flow, implemented by hand (no auth library) | Learning |
@@ -137,7 +137,7 @@ UI polls GET /documents/:id until ready/failed
 
 **Document question (Phase 3)**
 ```
-question → embed (RETRIEVAL_QUERY) → pgvector cosine search (top-k, this document only)
+question → embed (as a query) → pgvector cosine search (top-k, this document only)
         → prompt with numbered context [1]..[k] → stream answer → save citations
 ```
 
@@ -314,7 +314,7 @@ apps/api/
 │  ├─ rag/
 │  │  ├─ extract.ts                 [P3] PDF/TXT → pages[], scanned check
 │  │  ├─ chunk.ts                   [P3] pages → chunks with page ranges (unit tested)
-│  │  ├─ embed.ts                   [P3] batching + L2 normalize
+│  │  ├─ embed.ts                   [P3] batching + task prefixes
 │  │  └─ retrieve.ts                [P3] pgvector top-k query
 │  ├─ queue/
 │  │  ├─ connection.ts              [P3] BullMQ Redis connection
@@ -343,8 +343,7 @@ apps/api/
 ├─ test/
 │  ├─ render-template.test.ts       [P1]
 │  ├─ context-window.test.ts        [P2]
-│  ├─ chunk.test.ts                 [P3]
-│  └─ embed-normalize.test.ts       [P3]
+│  └─ chunk.test.ts                 [P3]
 ├─ drizzle.config.ts                [P0]
 ├─ vitest.config.ts                 [P1]
 ├─ build.mjs                        [P0] esbuild: bundles src/server.ts into dist/server.mjs (one file, source map)
@@ -407,8 +406,7 @@ GOOGLE_REDIRECT_URI=http://localhost:3000/api/v1/auth/google/callback   # NOTE: 
 
 GEMINI_API_KEY=
 LLM_MODEL=                                # copy exact ID from Google AI Studio (Flash / Flash-Lite)
-EMBEDDING_MODEL=gemini-embedding-001
-EMBEDDING_DIM=768
+EMBEDDING_MODEL=gemini-embedding-2
 
 TRUST_PROXY_HOPS=0                        # proxies in front of the API; measure on the deployed API (see §9.1)
 PROXY_SHARED_SECRET=                      # optional, 32+ random chars; same value in the web app. Lets the API trust x-vercel-forwarded-for (see §9.1)
@@ -526,7 +524,7 @@ All IDs are `uuid` (default `gen_random_uuid()`). All tables have `created_at ti
 | size_bytes | int | |
 | page_count | int | TXT = 1 |
 | pages | jsonb | `string[]`, extracted text per page (kept so documents can be re-chunked) |
-| status | enum (`pending`,`processing`,`ready`,`failed`) | |
+| status | enum (`processing`,`ready`,`failed`), default `processing` | no `pending`: there is no queue, so a document starts processing as soon as it is saved (decision 2026-12-04) |
 | error | text NULL | user-safe message |
 | chunk_count | int default 0 | |
 | updated_at | timestamptz | |
@@ -536,13 +534,14 @@ All IDs are `uuid` (default `gen_random_uuid()`). All tables have `created_at ti
 |---|---|---|
 | id | uuid PK | |
 | document_id | uuid FK → documents CASCADE | |
-| user_id | uuid | denormalized for safe filtering |
-| chunk_index | int | |
+| user_id | uuid FK → users CASCADE | denormalized so every search can filter by owner without a join |
+| chunk_index | int | UNIQUE(document_id, chunk_index): a retry cannot create duplicates |
 | content | text | |
 | page_start / page_end | int | for citations |
 | embedding | `vector(768)` | normalized |
 | | INDEX: HNSW `embedding vector_cosine_ops` | |
 | | INDEX: (document_id) | |
+| | extension | `CREATE EXTENSION vector` is its own migration (0002), before the tables (0003) |
 
 ### 7.4 Usage
 
@@ -583,7 +582,7 @@ interface LLMProvider {
   generate(req: GenerateRequest): Promise<GenerateResult>;            // Phase 1
   stream(req: GenerateRequest, signal: AbortSignal): AsyncIterable<StreamEvent>; // Phase 2
   generateJson<T>(req: GenerateRequest, schema: ZodSchema<T>): Promise<GenerateJsonResult<T>>; // structured output
-  embed(texts: string[], taskType: 'RETRIEVAL_DOCUMENT' | 'RETRIEVAL_QUERY'): Promise<number[][]>; // Phase 3
+  embed(texts: string[], kind: 'document' | 'query'): Promise<number[][]>; // Phase 3; one vector per text
 }
 // GenerateRequest: { system: string; messages: {role, content}[]; maxOutputTokens?: number }
 // GenerateResult:  { text; usage: { inputTokens; outputTokens }; finishReason; model }
@@ -627,9 +626,12 @@ After the first assistant reply, call `generateJson` with schema `{ title: strin
 | Chunk size | ~1,200 characters, split at paragraph → sentence boundaries |
 | Overlap | ~200 characters |
 | Page tracking | each chunk keeps `page_start` / `page_end` |
-| Embedding batch | 50 texts per request (configurable) |
-| Normalization | L2-normalize every vector (required for reduced dimensions) |
-| Retrieval | cosine distance (`<=>`), **filtered by document_id AND user_id**, top-k = 5 |
+| Embedding batch | 50 texts per request. The vector size (768) is a code constant, because the column is `vector(768)` |
+| Free-tier quota | 100 requests/min, 30K tokens/min, 1,000 requests/day (AI Studio, 2026-12-08). **Each text counts as one request**, even inside a batch (measured 2026-12-08), so ingestion must be paced |
+| Task prefixes | `gemini-embedding-2` has no `taskType`. Documents: `title: {title or none} \| text: {chunk}`; questions: `task: question answering \| query: {question}` |
+| Batching | each text goes in its own `Content` object: a plain string array returns ONE combined vector. Check that the number of vectors equals the number of texts |
+| Normalization | not needed: `gemini-embedding-2` normalizes reduced dimensions itself |
+| Retrieval | cosine distance (`<=>`), **filtered by document_id AND user_id**, top-k = 5. **Exact search**: filter first (`MATERIALIZED` CTE), then sort. The HNSW index is not used for this query |
 | Scanned PDF check | reject if extracted text < ~100 chars total or very low chars-per-page → error `SCANNED_PDF` |
 | Answer rules | answer only from the context; cite sources as `[n]`; if not in context, say "I couldn't find that in this document" |
 | Stretch | rewrite follow-up questions into standalone questions before retrieval ("what about the second point?") |
@@ -782,6 +784,7 @@ Values live in `packages/shared/constants.ts` (single place to change them).
 | Text input | **10,000 characters** | Zod |
 | File size | **4 MB** (Vercel's proxy rejects request bodies above about 4.5 MB, measured 2026-12-04) | Multer `limits.fileSize` |
 | Documents per user | **5** | service check before insert |
+| Document text | **200,000 characters** of extracted text (about 60–70 pages, about 200 chunks), at least 200, at most 150 PDF pages | `rag/extract.ts` |
 | File types | PDF, TXT (checked by mimetype **and** magic bytes `%PDF-`) | upload middleware |
 
 Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
@@ -824,7 +827,6 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 - `renderTemplate()`: placeholders, missing values, unknown placeholders.
 - Chunker: sizes, overlap, page tracking, empty input.
 - Context-window trimmer (§8.4).
-- Vector normalization helper.
 - Refresh-rotation decision logic (if extracted as a pure function).
 
 ---
@@ -890,9 +892,9 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 - [ ] Upload endpoint: Multer memory, 4 MB (see §11), type + magic bytes, 5-doc limit
 - [ ] Per-page extraction (unpdf) + scanned-PDF rejection
 - [ ] BullMQ queue `documents`, job `{ documentId }`, `jobId = documentId`, 3 attempts, exponential backoff
-- [ ] Worker: chunk → embed (batched, `RETRIEVAL_DOCUMENT`, 768, normalized) → insert in a transaction (delete old chunks first, so retries are idempotent) → `ready` / `failed`
+- [ ] Worker: chunk → embed (batched, document prefix, 768) → insert in a transaction (delete old chunks first, so retries are idempotent) → `ready` / `failed`
 - [ ] Documents page: upload, list, status badge (polling while pending/processing), delete
-- [ ] Document thread: question → embed (`RETRIEVAL_QUERY`) → top-5 search → grounded prompt → stream → citations
+- [ ] Document thread: question → embed (query prefix) → top-5 search → grounded prompt → stream → citations
 - [ ] Citations UI: `[1]` markers → show snippet + page
 - [ ] Usage events for embeddings
 - [ ] Stretch: standalone-question rewriting for follow-ups
@@ -957,6 +959,11 @@ Add a row whenever a decision in §3 changes.
 | 2026-12-03 | Client IP for rate limiting comes from `x-vercel-forwarded-for`, trusted only when the request carries a shared-secret header (`x-promptly-proxy`) added by `apps/web/proxy.ts`; the `/api/*` rewrite moves from `next.config.ts` to `proxy.ts` | Through Vercel the chain has 4 hops, direct calls have 3: `TRUST_PROXY_HOPS=3` counted Vercel's rotating egress IPs, `4` would let direct callers fake their IP. Secret-gated header works for both |
 | 2026-12-03 | Resume review added as Phase 1.5, built before Phase 2; scores are computed in code from model-extracted, evidence-checked facts, not asked from the model | A model's own "73% match" is unreliable and different on each run. Evidence quotes can be checked against the resume text, and a code-computed score is repeatable and explainable |
 | 2026-12-04 | Upload limit lowered from 5 MB to 4 MB | Vercel rejects proxied bodies above about 4.5 MB with its own non-JSON error, so a 5 MB limit gave 4.5-5 MB files a vague message. A real resume is far smaller. Parsing a 4.4 MB PDF took about 3.5 s on Render's free instance without memory problems |
+| 2026-12-04 | Phase 3 (documents / RAG) is built before Phase 2: a stateless document Q&A MVP (upload, chunk, embed, retrieve, answer with page citations). Threads, streaming, follow-ups, templates, cache, usage page and admin move after it | The developer's goal is to learn RAG, embeddings and pgvector; resume review already covers "AI on an uploaded file". Phase 2's thread tables are only needed later, for follow-up questions on a document |
+| 2026-12-04 | No job queue (BullMQ) for the Phase 3 MVP: the upload returns at once with status `processing`, the document is processed in the background of the same process, and the page polls the status. Limits: 4 MB, PDF or TXT, 5 documents per user, about 150 pages | BullMQ polls Redis all the time and could use up Upstash's 500K commands a month while idle (risk R4). A restart during processing marks that document failed and the user uploads again, which is acceptable for a demo. Add BullMQ later if needed |
+| 2026-12-08 | Embedding model: `gemini-embedding-2` @ 768 dims, replacing `gemini-embedding-001` | Google's current model, with no announced shutdown date (001: May 2028 at the earliest), 8,192 input tokens and automatic normalization. Both have a free tier. No vectors were stored yet, so switching cost nothing |
+| 2026-12-08 | Documents are capped at 200,000 characters of extracted text (replaces "about 150 pages") | The free embedding quota counts every chunk as one request: 100 a minute and 1,000 a day (AI Studio; counting measured). 200,000 characters is about 200 chunks and 2 minutes of processing; 150 pages would be about 5 minutes and half a day's quota |
+| 2026-12-08 | Retrieval is an exact search within one document, not an HNSW index search | The index picks the nearest chunks of all documents and filters afterwards: in a test with it forced on, 0 of 5 results came back for a small document among 3,000 other chunks. One document has a few hundred chunks at most, so exact search is fast and never misses. The index stays for a possible search across documents |
 | 2026-12-03 | Working mode: fast mode (copy-paste files with explanations, step by step) for all remaining work | Developer's decision to finish faster; learning continues through reviews and the bugs met in development and deployment |
 | 2026-12-02 | Production logs record Google's error labels (`googleStatus`, `reason`) but never its free-text message | The message can echo user input. Labels are fixed upper-case words and are enough to diagnose problems |
 
