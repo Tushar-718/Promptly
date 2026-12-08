@@ -526,7 +526,7 @@ All IDs are `uuid` (default `gen_random_uuid()`). All tables have `created_at ti
 | size_bytes | int | |
 | page_count | int | TXT = 1 |
 | pages | jsonb | `string[]`, extracted text per page (kept so documents can be re-chunked) |
-| status | enum (`pending`,`processing`,`ready`,`failed`) | |
+| status | enum (`processing`,`ready`,`failed`), default `processing` | no `pending`: there is no queue, so a document starts processing as soon as it is saved (decision 2026-12-04) |
 | error | text NULL | user-safe message |
 | chunk_count | int default 0 | |
 | updated_at | timestamptz | |
@@ -536,13 +536,14 @@ All IDs are `uuid` (default `gen_random_uuid()`). All tables have `created_at ti
 |---|---|---|
 | id | uuid PK | |
 | document_id | uuid FK → documents CASCADE | |
-| user_id | uuid | denormalized for safe filtering |
-| chunk_index | int | |
+| user_id | uuid FK → users CASCADE | denormalized so every search can filter by owner without a join |
+| chunk_index | int | UNIQUE(document_id, chunk_index): a retry cannot create duplicates |
 | content | text | |
 | page_start / page_end | int | for citations |
 | embedding | `vector(768)` | normalized |
 | | INDEX: HNSW `embedding vector_cosine_ops` | |
 | | INDEX: (document_id) | |
+| | extension | `CREATE EXTENSION vector` is its own migration (0002), before the tables (0003) |
 
 ### 7.4 Usage
 
@@ -957,6 +958,8 @@ Add a row whenever a decision in §3 changes.
 | 2026-12-03 | Client IP for rate limiting comes from `x-vercel-forwarded-for`, trusted only when the request carries a shared-secret header (`x-promptly-proxy`) added by `apps/web/proxy.ts`; the `/api/*` rewrite moves from `next.config.ts` to `proxy.ts` | Through Vercel the chain has 4 hops, direct calls have 3: `TRUST_PROXY_HOPS=3` counted Vercel's rotating egress IPs, `4` would let direct callers fake their IP. Secret-gated header works for both |
 | 2026-12-03 | Resume review added as Phase 1.5, built before Phase 2; scores are computed in code from model-extracted, evidence-checked facts, not asked from the model | A model's own "73% match" is unreliable and different on each run. Evidence quotes can be checked against the resume text, and a code-computed score is repeatable and explainable |
 | 2026-12-04 | Upload limit lowered from 5 MB to 4 MB | Vercel rejects proxied bodies above about 4.5 MB with its own non-JSON error, so a 5 MB limit gave 4.5-5 MB files a vague message. A real resume is far smaller. Parsing a 4.4 MB PDF took about 3.5 s on Render's free instance without memory problems |
+| 2026-12-04 | Phase 3 (documents / RAG) is built before Phase 2: a stateless document Q&A MVP (upload, chunk, embed, retrieve, answer with page citations). Threads, streaming, follow-ups, templates, cache, usage page and admin move after it | The developer's goal is to learn RAG, embeddings and pgvector; resume review already covers "AI on an uploaded file". Phase 2's thread tables are only needed later, for follow-up questions on a document |
+| 2026-12-04 | No job queue (BullMQ) for the Phase 3 MVP: the upload returns at once with status `processing`, the document is processed in the background of the same process, and the page polls the status. Limits: 4 MB, PDF or TXT, 5 documents per user, about 150 pages | BullMQ polls Redis all the time and could use up Upstash's 500K commands a month while idle (risk R4). A restart during processing marks that document failed and the user uploads again, which is acceptable for a demo. Add BullMQ later if needed |
 | 2026-12-03 | Working mode: fast mode (copy-paste files with explanations, step by step) for all remaining work | Developer's decision to finish faster; learning continues through reviews and the bugs met in development and deployment |
 | 2026-12-02 | Production logs record Google's error labels (`googleStatus`, `reason`) but never its free-text message | The message can echo user input. Labels are fixed upper-case words and are enough to diagnose problems |
 

@@ -15,6 +15,20 @@
       "when": 1795772201643,
       "tag": "0001_gorgeous_thaddeus_ross",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796722958830,
+      "tag": "0002_enable_pgvector",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796723002512,
+      "tag": "0003_documents_and_chunks",
+      "breakpoints": true
     }
   ]
 }
