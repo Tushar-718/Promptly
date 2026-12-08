@@ -3,9 +3,15 @@ import { env } from "./config/env.js";
 import { pool } from "./db/client.js";
 import { logger } from "./lib/logger.js";
 import { redis } from "./lib/redis.js";
+import { failInterruptedDocuments } from "./modules/documents/ingest.service.js";
 
 const server = app.listen(env.PORT, () => {
   logger.info({ port: env.PORT }, "Server is running");
+});
+
+// A restart loses the in-memory queue, so tell users whose documents were cut off.
+failInterruptedDocuments().catch((err) => {
+  logger.error({ err }, "Could not check for interrupted documents");
 });
 
 // Render stops the old instance with SIGTERM during a deploy.

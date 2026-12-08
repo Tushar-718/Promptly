@@ -784,7 +784,7 @@ Values live in `packages/shared/constants.ts` (single place to change them).
 | Text input | **10,000 characters** | Zod |
 | File size | **4 MB** (Vercel's proxy rejects request bodies above about 4.5 MB, measured 2026-12-04) | Multer `limits.fileSize` |
 | Documents per user | **5** | service check before insert |
-| Document text | **200,000 characters** of extracted text (about 60–70 pages, about 200 chunks) | service check after extraction |
+| Document text | **200,000 characters** of extracted text (about 60–70 pages, about 200 chunks), at least 200, at most 150 PDF pages | `rag/extract.ts` |
 | File types | PDF, TXT (checked by mimetype **and** magic bytes `%PDF-`) | upload middleware |
 
 Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
