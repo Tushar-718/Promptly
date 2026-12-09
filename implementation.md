@@ -732,7 +732,8 @@ All request bodies are validated with Zod schemas from `packages/shared`.
 | POST | `/documents` | multipart `file` → 202 `{ document }` |
 | GET | `/documents` | mine |
 | GET | `/documents/:id` | includes `status`, `error` (polled) |
-| DELETE | `/documents/:id` | cascades chunks + threads |
+| DELETE | `/documents/:id` | 204; cascades chunks + threads |
+| POST | `/documents/:id/questions` | `{ question }` → `{ found, answer, sources: [{ n, pageStart, pageEnd, text }] }` (JSON, no streaming, no thread). Shares the AI limit |
 
 ### Usage & admin
 | GET | `/usage/me?month=YYYY-MM` | token totals by kind |
@@ -783,6 +784,7 @@ Values live in `packages/shared/constants.ts` (single place to change them).
 | Auth attempts (login/register) | 10 / 15 min / IP | Redis `rl:auth:{ip}` |
 | Text input | **10,000 characters** | Zod |
 | File size | **4 MB** (Vercel's proxy rejects request bodies above about 4.5 MB, measured 2026-12-04) | Multer `limits.fileSize` |
+| Document uploads | **10 / hour / user** (each upload can use up to about 200 embedding requests of the free quota) | Redis `rl:doc-upload:{userId}` |
 | Documents per user | **5** | service check before insert |
 | Document text | **200,000 characters** of extracted text (about 60–70 pages, about 200 chunks), at least 200, at most 150 PDF pages | `rag/extract.ts` |
 | File types | PDF, TXT (checked by mimetype **and** magic bytes `%PDF-`) | upload middleware |
