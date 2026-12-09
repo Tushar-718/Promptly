@@ -10,6 +10,7 @@ import { useSlowPending } from "@/hooks/use-slow-pending";
 const NAV_LINKS = [
   { href: "/assistant", label: "Assistant" },
   { href: "/resume", label: "Resume review" },
+  { href: "/documents", label: "Documents" },
 ] as const;
 
 // Guards the signed-in pages and draws the header around them.
@@ -41,8 +42,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen">
       <header className="border-b border-neutral-200">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-3 sm:gap-5">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-5">
             <span className="font-bold">Promptly</span>
             <nav aria-label="Main" className="flex gap-3 text-sm sm:gap-4">
               {NAV_LINKS.map((link) => (
@@ -57,7 +58,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               ))}
             </nav>
           </div>
-          <div className="flex items-center gap-3 text-sm">
+          <div className="ml-auto flex items-center gap-3 text-sm">
             <span className="hidden text-neutral-600 sm:inline">{user.name}</span>
             <button
               onClick={() => logout.mutate()}

@@ -19,6 +19,9 @@ export const LIMITS = {
   MIN_DOCUMENT_CHARS: 200,
   MAX_DOCUMENT_CHARS: 200_000,
   MAX_DOCUMENT_PAGES: 150,
+  DOCUMENT_UPLOAD_RATE_LIMIT: 10,
+  MIN_QUESTION_CHARS: 3,
+  MAX_QUESTION_CHARS: 500,
 } as const;
 
 export const TONES = ["formal", "casual", "professional", "friendly"] as const;

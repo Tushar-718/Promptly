@@ -1,4 +1,4 @@
-import { count, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { LIMITS } from "@promptly/shared";
 
 import { db } from "../../db/client.js";
@@ -7,6 +7,18 @@ import { users } from "../../db/schema/users.js";
 import { AppError } from "../../lib/errors.js";
 import { extractDocument } from "../../rag/extract.js";
 import { enqueueDocument } from "./ingest.service.js";
+
+// The fields a client may see. Never "pages": that is the full text of the document.
+const documentColumns = {
+  id: documents.id,
+  filename: documents.filename,
+  status: documents.status,
+  error: documents.error,
+  pageCount: documents.pageCount,
+  chunkCount: documents.chunkCount,
+  sizeBytes: documents.sizeBytes,
+  createdAt: documents.createdAt,
+};
 
 type UploadedDocument = { buffer: Buffer; mimetype: string; originalname: string; size: number };
 
@@ -44,13 +56,7 @@ export async function createDocument(userId: string, file: UploadedDocument) {
         pageCount: pages.length,
         pages,
       })
-      .returning({
-        id: documents.id,
-        filename: documents.filename,
-        status: documents.status,
-        pageCount: documents.pageCount,
-        createdAt: documents.createdAt,
-      });
+      .returning(documentColumns);
 
     if (!created) {
       throw new Error("Document could not be saved");
@@ -63,4 +69,38 @@ export async function createDocument(userId: string, file: UploadedDocument) {
   enqueueDocument(document.id, userId);
 
   return document;
+}
+
+export async function listDocuments(userId: string) {
+  return db
+    .select(documentColumns)
+    .from(documents)
+    .where(eq(documents.userId, userId))
+    .orderBy(desc(documents.createdAt));
+}
+
+export async function getDocument(userId: string, documentId: string) {
+  const [document] = await db
+    .select(documentColumns)
+    .from(documents)
+    .where(and(eq(documents.id, documentId), eq(documents.userId, userId)));
+
+  // Someone else's document looks exactly like a missing one.
+  if (!document) {
+    throw new AppError(404, "NOT_FOUND", "Document not found");
+  }
+
+  return document;
+}
+
+export async function deleteDocument(userId: string, documentId: string) {
+  // The chunks go with it (ON DELETE CASCADE). A document still being processed is simply abandoned by the queue.
+  const deleted = await db
+    .delete(documents)
+    .where(and(eq(documents.id, documentId), eq(documents.userId, userId)))
+    .returning({ id: documents.id });
+
+  if (deleted.length === 0) {
+    throw new AppError(404, "NOT_FOUND", "Document not found");
+  }
 }

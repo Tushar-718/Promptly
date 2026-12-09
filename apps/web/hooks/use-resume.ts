@@ -1,22 +1,11 @@
 "use client";
 
 import type { ResumeReviewResponse, ReviewResumeInput } from "@promptly/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ApiError, apiFetch } from "@/lib/api-client";
-import { queryKeys } from "@/lib/query-keys";
+import { useMutation } from "@tanstack/react-query";
+import { useEndSessionOn401 } from "@/hooks/use-end-session-on-401";
+import { apiFetch } from "@/lib/api-client";
 
 export type ExtractedResume = { text: string; pageCount: number };
-
-// If the session is over (the refresh also failed), the layout sends the user to /login.
-function useEndSessionOn401() {
-  const queryClient = useQueryClient();
-
-  return (error: Error) => {
-    if (error instanceof ApiError && error.status === 401) {
-      queryClient.setQueryData(queryKeys.me, null);
-    }
-  };
-}
 
 export function useExtractResume() {
   const endSessionOn401 = useEndSessionOn401();
