@@ -127,11 +127,10 @@ UI → POST /api/v1/threads/:id/messages (SSE)
 **Document upload (Phase 3)**
 ```
 UI → POST /api/v1/documents (multipart)
-   → Multer (memory, 5 MB) → type check → extract text per page (unpdf)
-   → reject if scanned (no text layer) → INSERT document (status=pending, pages)
-   → enqueue BullMQ job { documentId } → 202 Accepted
-Worker → status=processing → chunk → embed (batches) → INSERT chunks
-       → status=ready (or failed + error)
+   → Multer (memory, 4 MB) → type check → extract text per page (unpdf)
+   → reject if scanned (no text layer) → INSERT document (status=processing, pages) → 202 Accepted
+Background, same process (no queue, see Decision Log 2026-12-04):
+       chunk → embed (paced batches) → INSERT chunks + status=ready (one transaction), or failed + error
 UI polls GET /documents/:id until ready/failed
 ```
 
@@ -316,7 +315,7 @@ apps/api/
 │  │  ├─ chunk.ts                   [P3] pages → chunks with page ranges (unit tested)
 │  │  ├─ embed.ts                   [P3] batching + task prefixes
 │  │  └─ retrieve.ts                [P3] pgvector top-k query
-│  ├─ queue/
+│  ├─ queue/                        (NOT BUILT: no queue, see Decision Log 2026-12-04)
 │  │  ├─ connection.ts              [P3] BullMQ Redis connection
 │  │  ├─ documents.queue.ts         [P3] queue + addProcessDocumentJob()
 │  │  ├─ documents.processor.ts     [P3] job handler: chunk → embed → save
@@ -890,16 +889,17 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 
 ### Phase 3 — Documents (RAG)
 **Learn:** extraction, chunking, embeddings, vector search, grounding, citations, background jobs.
-- [ ] Enable `vector` extension; `documents`, `document_chunks` + HNSW index
-- [ ] Upload endpoint: Multer memory, 4 MB (see §11), type + magic bytes, 5-doc limit
-- [ ] Per-page extraction (unpdf) + scanned-PDF rejection
-- [ ] BullMQ queue `documents`, job `{ documentId }`, `jobId = documentId`, 3 attempts, exponential backoff
-- [ ] Worker: chunk → embed (batched, document prefix, 768) → insert in a transaction (delete old chunks first, so retries are idempotent) → `ready` / `failed`
-- [ ] Documents page: upload, list, status badge (polling while pending/processing), delete
-- [ ] Document thread: question → embed (query prefix) → top-5 search → grounded prompt → stream → citations
-- [ ] Citations UI: `[1]` markers → show snippet + page
-- [ ] Usage events for embeddings
-- [ ] Stretch: standalone-question rewriting for follow-ups
+- [x] Enable `vector` extension; `documents`, `document_chunks` + HNSW index (migrations 0002, 0003)
+- [x] Upload endpoint: Multer memory, 4 MB (see §11), type + magic bytes, 5-doc limit, 10 uploads/hour
+- [x] Per-page extraction (unpdf) + scanned-PDF rejection + 200,000-character cap
+- [x] ~~BullMQ queue~~ Decided against (2026-12-04): background processing in the same process, status polled by the page
+- [x] Ingestion: chunk → embed (paced batches of 30, document prefix, 768) → one transaction for chunks + `ready`; failures set `failed` with a safe message; a restart marks leftovers `failed`
+- [x] Documents page: upload, list, status badge (polling while processing), delete
+- [x] Question → embed (query prefix) → exact top-5 search → grounded prompt → JSON answer (no streaming, no thread) → citations
+- [x] Citations UI: `[1]` markers → show snippet + page
+- [ ] Usage events for embeddings (waits for Phase 2's `usage_events`)
+- [ ] Stretch: standalone-question rewriting for follow-ups (needs threads)
+- [ ] Optional: page viewer, stored files + 30-day auto-delete
 
 ### Phase 4 — Agent (optional)
 **Learn:** tool/function calling, agent loop, guardrails.
@@ -926,9 +926,9 @@ Response headers: `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Res
 | R2 | **SSE through Vercel rewrites** may buffer or time out on long responses. | Test early in Phase 2 with a deployed hello-stream endpoint. Fallback: call the API directly for streaming routes (needs CORS + cookie config). |
 | R3 | **Render free instance sleeps.** The first request after idle can take ~1 min and the Vercel proxy may time out. | Show a "waking up server" state in the UI; health ping on app load. |
 | R4 | **BullMQ on a free managed Redis** (e.g. Upstash) can use many Redis commands even when idle and exhaust the free quota. | At deploy time, compare free Redis options (Upstash vs Render Key Value); tune worker settings (`drainDelay`, `stalledInterval`). |
-| R5 | **Neon free storage is small**; vectors grow fast (768 floats ≈ 3 KB per chunk + text). | Enforce the 5-doc / 5 MB limits; delete chunks on document delete; watch the size in the Neon dashboard. |
+| R5 | **Neon free storage is small**; vectors grow fast (768 floats ≈ 3 KB per chunk + text). | Enforce the 5-doc / 4 MB / 200,000-character limits; delete chunks on document delete; watch the size in the Neon dashboard. |
 | R7 | **Vercel rejects proxied request bodies above about 4.5 MB** (`FUNCTION_PAYLOAD_TOO_LARGE`, a non-JSON 413 from Vercel itself, before the API sees the request). Measured 2026-12-04: 4.48 MB passed, 4.51 MB failed. | Keep uploads at 4 MB or less, and make the client show a clear message for a non-JSON 413. If larger files are ever needed, upload straight to the API (needs CORS and cookie changes). |
-| R6 | **512 MB RAM** on the free instance: PDF parsing + worker in-process. | 5 MB file limit, worker concurrency = 1, process pages sequentially. |
+| R6 | **512 MB RAM** on the free instance: PDF parsing + worker in-process. | 4 MB file limit, one document processed at a time (serial in-process queue), pages processed sequentially. |
 
 ---
 
@@ -966,6 +966,9 @@ Add a row whenever a decision in §3 changes.
 | 2026-12-08 | Embedding model: `gemini-embedding-2` @ 768 dims, replacing `gemini-embedding-001` | Google's current model, with no announced shutdown date (001: May 2028 at the earliest), 8,192 input tokens and automatic normalization. Both have a free tier. No vectors were stored yet, so switching cost nothing |
 | 2026-12-08 | Documents are capped at 200,000 characters of extracted text (replaces "about 150 pages") | The free embedding quota counts every chunk as one request: 100 a minute and 1,000 a day (AI Studio; counting measured). 200,000 characters is about 200 chunks and 2 minutes of processing; 150 pages would be about 5 minutes and half a day's quota |
 | 2026-12-08 | Retrieval is an exact search within one document, not an HNSW index search | The index picks the nearest chunks of all documents and filters afterwards: in a test with it forced on, 0 of 5 results came back for a small document among 3,000 other chunks. One document has a few hundred chunks at most, so exact search is fast and never misses. The index stays for a possible search across documents |
+| 2026-12-09 | Uploaded documents are not stored, and there is no page viewer and no auto-delete; only extracted text and vectors are kept | Stored files could exhaust the free storage (Neon) and would then need a retention job. The answer view already shows the cited passage and its page. Revisit with file storage plus 30-day auto-delete if needed |
+| 2026-12-09 | Document answers are one JSON response (`found`, `answer`, `sources`), not a stream or a thread | Keeps Phase 3 independent of Phase 2. Streaming and follow-ups are added later, where needed |
+| 2026-12-09 | Document Q&A deployed: pgvector 0.8.7 on Neon via `db:migrate:prod`; live check: the 8-page, 19-chunk test handbook was `ready` 1.6 s after upload | Verified on production, not only locally |
 | 2026-12-03 | Working mode: fast mode (copy-paste files with explanations, step by step) for all remaining work | Developer's decision to finish faster; learning continues through reviews and the bugs met in development and deployment |
 | 2026-12-02 | Production logs record Google's error labels (`googleStatus`, `reason`) but never its free-text message | The message can echo user input. Labels are fixed upper-case words and are enough to diagnose problems |
 

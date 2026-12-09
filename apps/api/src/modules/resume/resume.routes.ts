@@ -10,7 +10,7 @@ import { extractResumeController, reviewResumeController } from "./resume.contro
 export const resumeRouter = Router();
 
 // Order matters: sign-in and rate limit run BEFORE multer, so an anonymous
-// caller can never make the server buffer a 5 MB upload.
+// caller can never make the server buffer a 4 MB upload.
 resumeRouter.post("/extract", authenticate, uploadRateLimit, uploadSingleFile, extractResumeController);
 
 // The review calls the AI provider, so it shares the AI limit (20 per hour per user).
