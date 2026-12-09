@@ -1,0 +1,24 @@
+[
+  { "type": "lookup", "q": "What is the TTL of the Orders cache?", "found": true, "expect": ["45 ?(seconds|s)\\b"], "page": 2 },
+  { "type": "lookup", "q": "How many application servers does each region have behind the load balancer?", "found": true, "expect": ["\\b(6|six)\\b"], "page": 3 },
+  { "type": "lookup", "q": "How often do health checks run, and after how many failures is a server removed?", "found": true, "expect": ["5 seconds", "\\b(3|three)\\b"], "page": 3 },
+  { "type": "lookup", "q": "At what replication lag does the alert fire?", "found": true, "expect": ["200 ?ms"], "page": 4 },
+  { "type": "lookup", "q": "Into how many shards is the Orders table split?", "found": true, "expect": ["\\b(16|sixteen)\\b"], "page": 4 },
+  { "type": "lookup", "q": "After how many failed attempts does a message go to the dead-letter queue?", "found": true, "expect": ["\\b(5|five)\\b"], "page": 6 },
+
+  { "type": "reworded", "q": "For how long can engineers look at messages that kept failing before they are deleted?", "found": true, "expect": ["(7|seven) days|a week"], "page": 6 },
+  { "type": "reworded", "q": "What does a client receive when it sends too many requests to the public API?", "found": true, "expect": ["429"], "page": 7 },
+  { "type": "reworded", "q": "When does the nightly backup run, and how long are backups kept?", "found": true, "expect": ["02:30", "14 days"], "page": 4 },
+  { "type": "reworded", "q": "How does Acme make sure a customer sees their own new order even when replicas are behind?", "found": true, "expect": ["primary", "5 seconds"], "page": 4 },
+
+  { "type": "multi-part", "q": "Which service uses a quorum, and what are its N, W and R values?", "found": true, "expect": ["Inventory", "N ?= ?3", "W ?= ?2", "R ?= ?2"], "page": 5 },
+  { "type": "multi-part", "q": "How long does the circuit breaker stay open, and how many trial requests does it allow when half-open?", "found": true, "expect": ["30 seconds", "\\b(1|one)\\b"], "page": 7 },
+  { "type": "multi-part", "q": "What caused incident INC-2041 and what was changed afterwards?", "found": true, "expect": ["(Redis|cache)", "jitter"], "page": 8 },
+
+  { "type": "table", "q": "Which team owns Payments, and what is its availability target?", "found": true, "expect": ["Falcon", "99\\.99"], "page": 8 },
+  { "type": "table", "q": "Which service is allowed the highest p95 latency?", "found": true, "expect": ["Notifications", "2000|2,000|2 seconds"], "page": 8 },
+  { "type": "table", "q": "How many minutes of downtime per month does a 99.9% availability target allow?", "found": true, "expect": ["43\\.2"], "page": 8 },
+
+  { "type": "not in document", "q": "What is the cache TTL of the Search service?", "found": false },
+  { "type": "not in document", "q": "Who is the CEO of Acme Shop?", "found": false }
+]

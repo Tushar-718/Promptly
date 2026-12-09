@@ -1,0 +1,12 @@
+[
+  { "type": "no shared words", "q": "If one machine in the front fleet crashes, how quickly do visitors stop being sent to it?", "found": true, "expect": ["15 seconds|3 (failed )?checks|three (failed )?checks"], "page": 3 },
+  { "type": "similar facts", "q": "How late were Search results during the December incident?", "found": true, "expect": ["40 seconds"], "page": 8 },
+  { "type": "similar facts", "q": "What is the burst capacity of the public API rate limiter?", "found": true, "expect": ["\\b20\\b"], "page": 7 },
+  { "type": "collect from a table", "q": "Which services have a two-week on-call rotation?", "found": true, "expect": ["Inventory", "Notifications"], "page": 8 },
+  { "type": "calculation", "q": "In total, how many seconds do the retry waits add up to before a message goes to the dead-letter queue?", "found": true, "expect": ["\\b62\\b"], "page": 6 },
+  { "type": "two pages", "q": "Why is the Payments service never cached, and what availability target does it have?", "found": true, "expect": ["database|money", "99\\.99"], "page": 2 },
+  { "type": "two pages", "q": "Which team owns the service whose cache hit ratio was measured at 92 percent?", "found": true, "expect": ["Kestrel"], "page": 2 },
+  { "type": "reasoning", "q": "What happens if the first trial request fails while the circuit breaker is half-open?", "found": true, "expect": ["open"], "page": 7 },
+  { "type": "near miss", "q": "What is the replication lag alert threshold for the Singapore standby region?", "found": false },
+  { "type": "near miss", "q": "Which Redis version does Acme run?", "found": false }
+]
